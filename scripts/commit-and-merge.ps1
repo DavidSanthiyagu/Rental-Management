@@ -1,48 +1,72 @@
-params(
-    [string]$CommitMessage = "Pivot to PWA: update v6 docs and scaffold web/ staff app",
-    [string]$SourceBranch = "Test",
+param(
     [string]$TargetBranch = "Master"
 )
 
 $ErrorActionPreference = "Stop"
 
-function Invoke-Git {
-    param([string[]]$GitArgs)
-    Write-Host "> git $($GitArgs -join ' ')" -ForegroundColor Cyan
-    & git @GitArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "git command failed with exit code $LASTEXITCODE"
-    }
+# Locate GitExtensions executable
+$gitExCmd = Get-Command "GitExtensions.exe" -ErrorAction SilentlyContinue
+if ($gitExCmd) {
+    $gitEx = $gitExCmd.Source
+} else {
+    $candidates = @(
+        "C:\Program Files\GitExtensions\GitExtensions.exe",
+        "C:\Program Files (x86)\GitExtensions\GitExtensions.exe"
+    )
+    $gitEx = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+
+if (-not $gitEx) {
+    throw "GitExtensions.exe not found. Please install GitExtensions or add it to PATH."
+}
+
+function Invoke-GitEx {
+    param([string[]]$Arguments)
+    Write-Host "> GitExtensions $($Arguments -join ' ')" -ForegroundColor Cyan
+    Start-Process -FilePath $gitEx -ArgumentList $Arguments -Wait
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 
 try {
-    $currentBranch = (& git rev-parse --abbrev-ref HEAD).Trim()
-    if ($currentBranch -ne $SourceBranch) {
-        throw "Current branch is '$currentBranch'. Please switch to '$SourceBranch' first."
+    $sourceBranch = (& git rev-parse --abbrev-ref HEAD).Trim()
+
+    if ($sourceBranch -eq "HEAD") {
+        throw "You are in a detached HEAD state. Please checkout a branch first."
     }
 
-    Invoke-Git @("add", "-A")
-    Invoke-Git @("status", "--short")
-
-    # Commit only if there are staged changes
-    & git diff --cached --quiet
-    if ($LASTEXITCODE -ne 0) {
-        Invoke-Git @("commit", "-m", $CommitMessage)
-    } else {
-        Write-Host "No staged changes to commit." -ForegroundColor Yellow
+    if ($sourceBranch -eq $TargetBranch) {
+        throw "You are currently on '$TargetBranch'. Please switch to a feature branch before running this script."
     }
 
-    Invoke-Git @("push", "-u", "origin", $SourceBranch)
+    Write-Host "Detected current branch: '$sourceBranch' -> target: '$TargetBranch'" -ForegroundColor Green
 
-    Invoke-Git @("checkout", $TargetBranch)
-    Invoke-Git @("pull", "origin", $TargetBranch)
-    Invoke-Git @("merge", $SourceBranch)
-    Invoke-Git @("push", "origin", $TargetBranch)
+    # 1. Commit changes on current branch via GitExtensions UI
+    Invoke-GitEx @("commit")
 
-    Write-Host "`nDone! '$SourceBranch' has been merged and pushed to '$TargetBranch'." -ForegroundColor Green
+    # 2. Push current branch via GitExtensions UI
+    Invoke-GitEx @("push")
+
+    # 3. Checkout target branch via GitExtensions UI
+    Invoke-GitEx @("checkout", $TargetBranch)
+
+    # 4. Pull latest target branch via GitExtensions UI
+    Invoke-GitEx @("pull")
+
+    # 5. Merge original branch into target branch via GitExtensions UI
+    Invoke-GitEx @("merge", $sourceBranch)
+
+    # 6. Push target branch via GitExtensions UI
+    Invoke-GitEx @("push")
+
+    # 7. Switch back to the original branch via GitExtensions UI
+    Invoke-GitEx @("checkout", $sourceBranch)
+
+    # 8. Open GitExtensions browse view to inspect final history
+    Start-Process -FilePath $gitEx -ArgumentList @("browse")
+
+    Write-Host "`nDone! '$sourceBranch' merged into '$TargetBranch', and switched back to '$sourceBranch'." -ForegroundColor Green
 }
 finally {
     Pop-Location
