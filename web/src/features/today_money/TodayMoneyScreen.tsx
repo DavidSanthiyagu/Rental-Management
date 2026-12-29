@@ -1,0 +1,86 @@
+import React from 'react';
+import { RefreshCw, CheckCircle2, Clock } from 'lucide-react';
+import { useRentalStore } from '../../core/rentalStore';
+import { ta } from '../../core/tamil';
+
+export const TodayMoneyScreen: React.FC = () => {
+  const {
+    todayCashIn,
+    todayUpiIn,
+    todayRefundsOut,
+    todayNetMoney,
+    todayRentalsCount,
+    todayReturnsCount,
+    queuedSyncCount,
+    lastSuccessfulSyncAt,
+    syncing,
+    syncNow,
+  } = useRentalStore();
+
+  return (
+    <div className="p-4 pb-24 space-y-4">
+      <div className="rounded-3xl bg-teal-700 p-5 text-white shadow-md">
+        <div className="text-sm text-teal-100">{ta.netToday}</div>
+        <div className="mt-1 text-4xl font-extrabold">₹{todayNetMoney.toFixed(0)}</div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+          <div className="text-xs text-slate-500">{ta.cashIn}</div>
+          <div className="mt-1 text-lg font-bold text-emerald-700">₹{todayCashIn.toFixed(0)}</div>
+        </div>
+        <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+          <div className="text-xs text-slate-500">{ta.upiIn}</div>
+          <div className="mt-1 text-lg font-bold text-blue-700">₹{todayUpiIn.toFixed(0)}</div>
+        </div>
+        <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
+          <div className="text-xs text-slate-500">{ta.refundOut}</div>
+          <div className="mt-1 text-lg font-bold text-red-600">₹{todayRefundsOut.toFixed(0)}</div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
+          <div className="text-xs text-slate-500">{ta.todayRentals}</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{todayRentalsCount}</div>
+        </div>
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
+          <div className="text-xs text-slate-500">{ta.todayReturns}</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{todayReturnsCount}</div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 font-bold text-slate-800">
+            {queuedSyncCount > 0 ? (
+              <Clock className="w-4 h-4 text-amber-600" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            )}
+            <span>{ta.outboxQueue}</span>
+          </div>
+          <span className="text-xs font-semibold text-slate-600">
+            {queuedSyncCount > 0 ? ta.syncQueued(queuedSyncCount) : ta.allSynced}
+          </span>
+        </div>
+
+        {lastSuccessfulSyncAt && (
+          <div className="text-xs text-slate-500">
+            {ta.lastSync}: {new Date(lastSuccessfulSyncAt).toLocaleString('ta-IN')}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={syncing}
+          onClick={() => void syncNow()}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white active:bg-slate-800 disabled:opacity-60"
+        >
+          <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+          <span>{syncing ? ta.syncing : ta.syncNow}</span>
+        </button>
+      </div>
+    </div>
+  );
+};

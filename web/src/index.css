@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    font-family: system-ui, -apple-system, 'Noto Sans Tamil', 'Latha', sans-serif;
+    touch-action: manipulation;
+    overscroll-behavior-y: contain;
+  }
+}
