@@ -1501,6 +1501,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
    * - Otherwise falls back to local demo simulation so offline previews & E2E stay green.
    */
   const syncNow = useCallback(async () => {
+    if (user?.role === 'platform_admin') return;
     if (syncInFlightRef.current) return;
     syncInFlightRef.current = true;
     setSyncing(true);

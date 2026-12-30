@@ -292,6 +292,50 @@ export async function sendAdminBusinessControl(
   );
 }
 
+export interface AdminBusinessOverviewResponse {
+  readOnly: true;
+  businessId: string;
+  branches: Array<{ id: string; name: string; address: string; status: string }>;
+  staff: Array<{ id: string; name: string; phone: string; role: string; status: string; branchId: string }>;
+  products: Array<{
+    id: string;
+    nameTa: string;
+    nameEn: string;
+    isActive: boolean;
+    preallocatedQty: number;
+    usedQty: number;
+  }>;
+  rentals: Array<{
+    id: string;
+    branchId: string;
+    staffId: string;
+    customerName: string;
+    status: string;
+    startAt: string;
+    expectedReturnAt: string;
+    totalExpectedAmount: number;
+    totalPaid: number;
+    totalRefunded: number;
+    totalOverdueFee: number;
+    totalDamageFee: number;
+  }>;
+  payments: Array<{ direction: string; method: string; amount: number }>;
+  returnsCount: number;
+}
+
+export async function fetchAdminBusinessOverview(
+  baseUrl: string,
+  token: string,
+  businessId: string
+): Promise<AdminBusinessOverviewResponse> {
+  return fetchJson<AdminBusinessOverviewResponse>(
+    `${baseUrl}/admin/businesses/${encodeURIComponent(businessId)}/overview`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+}
+
 export interface CreateAdminBusinessPayload {
   name: string;
   ownerName: string;

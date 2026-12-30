@@ -520,6 +520,108 @@ export async function adminRoutes(app: FastifyInstance) {
   });
 
   /**
+   * Read-only Owner Portal snapshot for Platform Admin analysis (audited).
+   * Editing is disabled by default on the UI.
+   */
+  app.get('/admin/businesses/:businessId/overview', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const { businessId } = request.params as { businessId: string };
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      const [branchesRes, staffRes, productsRes, rentalsRes, paymentsRes, returnsRes] =
+        await Promise.all([
+          client.query(
+            `SELECT id, name, COALESCE(address, '') AS address, status
+             FROM branches WHERE business_id = $1 ORDER BY created_at ASC`,
+            [businessId]
+          ),
+          client.query(
+            `SELECT u.id, u.name, u.phone, u.role, u.status, COALESCE(up.branch_id, '') AS "branchId"
+             FROM users u
+             LEFT JOIN user_permissions up ON up.user_id = u.id
+             WHERE u.business_id = $1 ORDER BY u.created_at DESC`,
+            [businessId]
+          ),
+          client.query(
+            `SELECT id, name_ta AS "nameTa", name_en AS "nameEn", is_active AS "isActive", global_override_json
+             FROM products WHERE business_id = $1 ORDER BY name_en ASC`,
+            [businessId]
+          ),
+          client.query(
+            `SELECT id, branch_id AS "branchId", staff_id AS "staffId", customer_name AS "customerName",
+                    status, start_at AS "startAt", expected_return_at AS "expectedReturnAt",
+                    total_expected_amount::float AS "totalExpectedAmount",
+                    total_paid::float AS "totalPaid",
+                    total_refunded::float AS "totalRefunded",
+                    total_overdue_fee::float AS "totalOverdueFee",
+                    total_damage_fee::float AS "totalDamageFee"
+             FROM rentals WHERE business_id = $1 ORDER BY start_at DESC LIMIT 200`,
+            [businessId]
+          ),
+          client.query(
+            `SELECT direction, method, amount::float AS amount
+             FROM payments WHERE business_id = $1`,
+            [businessId]
+          ),
+          client.query(
+            `SELECT COUNT(*)::int AS cnt FROM rental_returns WHERE business_id = $1`,
+            [businessId]
+          ),
+        ]);
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'business_overview', $5, 'view_owner_overview', $6, $7)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          businessId,
+          'Opened read-only Owner Portal view',
+          JSON.stringify({ readOnly: true }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        readOnly: true,
+        businessId,
+        branches: branchesRes.rows,
+        staff: staffRes.rows,
+        products: productsRes.rows.map((p) => {
+          const meta =
+            ((p.global_override_json as Record<string, unknown> | null)?.__meta as
+              | Record<string, unknown>
+              | undefined) ?? {};
+          return {
+            id: p.id,
+            nameTa: p.nameTa,
+            nameEn: p.nameEn,
+            isActive: p.isActive,
+            preallocatedQty: Number(meta.preallocatedQty ?? 0),
+            usedQty: Number(meta.usedQty ?? 0),
+          };
+        }),
+        rentals: rentalsRes.rows,
+        payments: paymentsRes.rows,
+        returnsCount: Number(returnsRes.rows[0]?.cnt ?? 0),
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
    * Grants time-limited, audited support access to inspect a tenant (`Sec 4`).
    */
   app.post('/admin/support-access', async (request, reply) => {
