@@ -18,6 +18,16 @@ const pushSchema = z.object({
   operations: z.array(syncOpSchema).max(200),
 });
 
+/**
+ * Resolves the branch filter for `/sync/pull`:
+ * - `staff` is strictly scoped to their assigned `branchId`.
+ * - `owner` / `platform_admin` receive all branches (`null` = unrestricted).
+ */
+export function resolveBranchScope(role: string | undefined, branchId: string | undefined): string | null {
+  if (role === 'staff' && branchId) return branchId;
+  return null;
+}
+
 export async function syncRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
@@ -319,24 +329,39 @@ export async function syncRoutes(app: FastifyInstance) {
 
     const query = request.query as { sinceSeq?: string };
     const sinceSeq = Number(query.sinceSeq ?? 0) || 0;
+    const branchScope = resolveBranchScope(request.session?.role, request.session?.branchId);
 
     const data = await withTenant(businessId, async (client) => {
-      const rentalsRes = await client.query(
-        `SELECT * FROM rentals WHERE server_seq > $1 ORDER BY server_seq ASC LIMIT 500`,
-        [sinceSeq]
-      );
-      const rentalItemsRes = await client.query(
-        `SELECT * FROM rental_items LIMIT 2000`
-      );
-      const rentalReturnsRes = await client.query(
-        `SELECT * FROM rental_returns ORDER BY returned_at DESC LIMIT 2000`
-      );
-      const paymentsRes = await client.query(
-        `SELECT * FROM payments ORDER BY paid_at DESC LIMIT 2000`
-      );
-      const productsRes = await client.query(
-        `SELECT * FROM products ORDER BY name_en ASC`
-      );
+      const rentalsRes = branchScope
+        ? await client.query(
+            `SELECT * FROM rentals WHERE server_seq > $1 AND branch_id = $2 ORDER BY server_seq ASC LIMIT 500`,
+            [sinceSeq, branchScope]
+          )
+        : await client.query(
+            `SELECT * FROM rentals WHERE server_seq > $1 ORDER BY server_seq ASC LIMIT 500`,
+            [sinceSeq]
+          );
+      const rentalItemsRes = branchScope
+        ? await client.query(
+            `SELECT * FROM rental_items WHERE rental_id IN (SELECT id FROM rentals WHERE branch_id = $1) LIMIT 2000`,
+            [branchScope]
+          )
+        : await client.query(`SELECT * FROM rental_items LIMIT 2000`);
+      const rentalReturnsRes = branchScope
+        ? await client.query(
+            `SELECT * FROM rental_returns WHERE rental_id IN (SELECT id FROM rentals WHERE branch_id = $1) ORDER BY returned_at DESC LIMIT 2000`,
+            [branchScope]
+          )
+        : await client.query(
+            `SELECT * FROM rental_returns ORDER BY returned_at DESC LIMIT 2000`
+          );
+      const paymentsRes = branchScope
+        ? await client.query(
+            `SELECT * FROM payments WHERE branch_id = $1 ORDER BY paid_at DESC LIMIT 2000`,
+            [branchScope]
+          )
+        : await client.query(`SELECT * FROM payments ORDER BY paid_at DESC LIMIT 2000`);
+      const productsRes = await client.query(`SELECT * FROM products ORDER BY name_en ASC`);
       const conflictsRes = await client.query(
         `SELECT * FROM sync_conflicts WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`
       );

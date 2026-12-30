@@ -36,6 +36,21 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
   const s = getOwnerStrings(lang).reports;
   const { branches, products, rentals, returns, payments, userPermissions } = useRentalStore();
 
+  const resolveBranchName = (branchId: string): string => {
+    const found = branches.find((b) => b.id === branchId)?.name;
+    if (found) return found;
+    if (branchId === 'br_main_001') return lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch';
+    return branchId;
+  };
+
+  const resolveStaffName = (staffId: string): string => {
+    const found = userPermissions.find((u) => u.userId === staffId)?.name;
+    if (found) return found;
+    if (staffId === 'usr_staff_001') return lang === 'ta' ? 'பணியாளர்' : 'Shop Staff';
+    if (staffId === 'usr_owner_001') return lang === 'ta' ? 'உரிமையாளர்' : 'Owner';
+    return staffId;
+  };
+
   const [view, setView] = useState<BreakdownView>('branch');
   const [detailKey, setDetailKey] = useState<KpiDetailKey>(null);
   const [staffFilter, setStaffFilter] = useState<string>('ALL');
@@ -119,10 +134,9 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
     >();
     const ensureBranch = (branchId: string) => {
       if (!branchMap.has(branchId)) {
-        const b = branches.find((x) => x.id === branchId);
         branchMap.set(branchId, {
           id: branchId,
-          name: b?.name ?? branchId,
+          name: resolveBranchName(branchId),
           rented: 0,
           returned: 0,
           earned: 0,
@@ -156,10 +170,9 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
     >();
     const ensureStaff = (staffId: string) => {
       if (!staffMap.has(staffId)) {
-        const u = userPermissions.find((x) => x.userId === staffId);
         staffMap.set(staffId, {
           id: staffId,
-          name: u?.name ?? staffId,
+          name: resolveStaffName(staffId),
           rented: 0,
           returned: 0,
           earned: 0,
@@ -229,9 +242,11 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
     const totalAllocatedUnits = products
       .filter((p) => p.isActive !== false)
       .reduce((sum, p) => sum + p.preallocatedQty, 0);
-    const totalUsedUnits = products
+    const totalProductUsedUnits = products
       .filter((p) => p.isActive !== false)
       .reduce((sum, p) => sum + p.usedQty, 0);
+    // Use live unreturned units when synced rentals are ahead of local product.usedQty
+    const totalUsedUnits = Math.max(totalProductUsedUnits, pendingReturnUnits);
     const utilizationPct =
       totalAllocatedUnits > 0 ? Math.round((totalUsedUnits / totalAllocatedUnits) * 100) : 0;
 
@@ -630,8 +645,7 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
                   {report.pRentals
                     .filter((r) => branchFilter === 'ALL' || r.branchId === branchFilter)
                     .map((r, idx) => {
-                      const branchName =
-                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const branchName = resolveBranchName(r.branchId);
                       const itemsLabel = r.items
                         .map((item) => {
                           const meta = products.find((p) => p.id === item.productId);
@@ -772,10 +786,8 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {filtered.map((r, idx) => {
-                      const staffName =
-                        userPermissions.find((u) => u.userId === r.staffId)?.name ?? r.staffId;
-                      const branchName =
-                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const staffName = resolveStaffName(r.staffId);
+                      const branchName = resolveBranchName(r.branchId);
                       const itemsLabel = r.items
                         .map((item) => {
                           const meta = products.find((p) => p.id === item.productId);
@@ -920,8 +932,7 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
                       const meta = products.find((p) => p.id === item.productId);
                       const itemName =
                         lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
-                      const branchName =
-                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const branchName = resolveBranchName(r.branchId);
                       const isOverdue =
                         r.status !== 'returned' &&
                         r.status !== 'cancelled' &&

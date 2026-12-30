@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import Fastify from 'fastify';
-import { syncRoutes } from './sync.js';
+import { resolveBranchScope, syncRoutes } from './sync.js';
 import { signSessionToken } from '../services/authTokens.js';
 
 describe('syncRoutes auth & payload validation guards', () => {
@@ -77,5 +77,12 @@ describe('syncRoutes auth & payload validation guards', () => {
     assert.equal(badPayload.statusCode, 400);
     assert.equal(badPayload.json().error, 'INVALID_SYNC_PAYLOAD');
     await app.close();
+  });
+
+  it('scopes /sync/pull strictly to branchId for staff while allowing all branches for owner', () => {
+    assert.equal(resolveBranchScope('staff', 'br_north'), 'br_north');
+    assert.equal(resolveBranchScope('staff', undefined), null);
+    assert.equal(resolveBranchScope('owner', 'br_main_001'), null);
+    assert.equal(resolveBranchScope('platform_admin', undefined), null);
   });
 });

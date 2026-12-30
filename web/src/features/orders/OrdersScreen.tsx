@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Table2,
 } from 'lucide-react';
+import { useAuth } from '../../core/authContext';
 import { useLanguage } from '../../core/i18n';
 import { DEMO_BRANCH_ID, useRentalStore } from '../../core/rentalStore';
 
@@ -38,8 +39,10 @@ function loadSavedColumns(): ColumnKey[] {
 }
 
 export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
+  const { user } = useAuth();
   const { t, lang } = useLanguage();
   const { rentals, products } = useRentalStore();
+  const activeBranchId = user?.branchId ?? DEMO_BRANCH_ID;
   const [period, setPeriod] = useState<OrderPeriod>('today');
   const [viewMode, setViewMode] = useState<'tile' | 'table'>('tile');
   const [showColPicker, setShowColPicker] = useState(false);
@@ -95,7 +98,7 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
     const startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
     return rentals
-      .filter((r) => r.branchId === DEMO_BRANCH_ID)
+      .filter((r) => r.branchId === activeBranchId)
       .filter((r) => {
         const ts = Date.parse(r.startAt);
         if (period === 'today') return ts >= startOfTodayMs;
@@ -106,7 +109,7 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
         return ts >= fromMs && ts <= toMs;
       })
       .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt));
-  }, [rentals, period, fromDate, toDate]);
+  }, [rentals, activeBranchId, period, fromDate, toDate]);
 
   const totalAmount = useMemo(
     () =>

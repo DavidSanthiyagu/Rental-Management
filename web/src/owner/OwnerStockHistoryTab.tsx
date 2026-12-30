@@ -119,6 +119,13 @@ export const OwnerStockHistoryTab: React.FC = () => {
               {filteredMovements.map((m, idx) => {
                 const prod = products.find((p) => p.id === m.productId);
                 const branch = branches.find((b) => b.id === m.branchId);
+                const branchLabel =
+                  branch?.name ??
+                  (m.branchId === 'br_main_001'
+                    ? lang === 'ta'
+                      ? 'முதன்மை கிளை'
+                      : 'Main Branch'
+                    : m.branchId);
                 const rental = m.rentalId ? rentals.find((r) => r.id === m.rentalId) : undefined;
                 return (
                   <tr key={m.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
@@ -141,7 +148,7 @@ export const OwnerStockHistoryTab: React.FC = () => {
                       {rental ? rental.customerName : '—'}
                     </td>
                     <td className="border-r border-slate-200 px-3 py-2 text-slate-600 whitespace-nowrap">
-                      {branch ? branch.name : m.branchId}
+                      {branchLabel}
                     </td>
                     <td
                       className={`px-3 py-2 text-right font-extrabold whitespace-nowrap ${

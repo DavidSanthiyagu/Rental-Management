@@ -91,7 +91,13 @@ export const OwnerStaffTab: React.FC = () => {
     if (!canSyncCloud || !apiBaseUrl || !apiToken || !perm.phone?.trim()) {
       return 'local' as const;
     }
-    const branchName = branches.find((b) => b.id === perm.branchId)?.name ?? perm.branchId;
+    const branchName =
+      branches.find((b) => b.id === perm.branchId)?.name ??
+      (perm.branchId === 'br_main_001'
+        ? lang === 'ta'
+          ? 'முதன்மை கிளை'
+          : 'Main Branch'
+        : perm.branchId);
     await upsertStaffAccount(apiBaseUrl, apiToken, {
       userId: perm.userId,
       name: perm.name,
@@ -226,7 +232,13 @@ export const OwnerStaffTab: React.FC = () => {
 
         <div className="space-y-2.5">
           {userPermissions.map((perm) => {
-            const brName = branches.find((b) => b.id === perm.branchId)?.name ?? perm.branchId;
+            const brName =
+              branches.find((b) => b.id === perm.branchId)?.name ??
+              (perm.branchId === 'br_main_001'
+                ? lang === 'ta'
+                  ? 'முதன்மை கிளை'
+                  : 'Main Branch'
+                : perm.branchId);
             return (
               <div
                 key={perm.userId}
