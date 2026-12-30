@@ -14,9 +14,21 @@ export const TodayMoneyScreen: React.FC = () => {
     todayReturnsCount,
     queuedSyncCount,
     lastSuccessfulSyncAt,
+    isOnline,
+    rentals,
+    outbox,
     syncing,
     syncNow,
   } = useRentalStore();
+
+  const hasSyncError =
+    rentals.some((r) => r.syncStatus === 'conflict_pending_review') ||
+    outbox.some((o) => o.status === 'failed' || o.status === 'conflict');
+  const syncBtnClass = hasSyncError
+    ? 'bg-red-600 active:bg-red-700 text-white'
+    : queuedSyncCount > 0 || !isOnline || syncing
+    ? 'bg-amber-500 active:bg-amber-600 text-slate-950'
+    : 'bg-emerald-600 active:bg-emerald-700 text-white';
 
   return (
     <div className="p-4 pb-24 space-y-4">
@@ -76,7 +88,7 @@ export const TodayMoneyScreen: React.FC = () => {
           type="button"
           disabled={syncing}
           onClick={() => void syncNow()}
-          className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white active:bg-slate-800 disabled:opacity-60"
+          className={`w-full flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold shadow-sm transition-colors disabled:opacity-60 ${syncBtnClass}`}
         >
           <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
           <span>{syncing ? t.syncing : t.syncNow}</span>

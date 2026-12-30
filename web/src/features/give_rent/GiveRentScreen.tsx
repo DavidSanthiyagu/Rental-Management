@@ -7,6 +7,7 @@ import {
   Minus,
   Plus,
   ShieldAlert,
+  Star,
 } from 'lucide-react';
 import { useLanguage } from '../../core/i18n';
 import { ProductIcon } from '../../core/ProductIcon';
@@ -19,11 +20,12 @@ interface Props {
 
 export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
   const { t, lang } = useLanguage();
-  const { products, entitlementDecision, createRental } = useRentalStore();
-  const activeProducts = useMemo(
-    () => products.filter((p) => p.isActive !== false),
-    [products]
-  );
+  const { products, entitlementDecision, createRental, toggleFavoriteProduct } = useRentalStore();
+  const activeProducts = useMemo(() => {
+    return products
+      .filter((p) => p.isActive !== false)
+      .sort((a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite)));
+  }, [products]);
 
   const [step, setStep] = useState<'form' | 'summary'>('form');
   const [selectedQty, setSelectedQty] = useState<Record<string, number>>({});
@@ -33,6 +35,9 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerPhoto, setCustomerPhoto] = useState<File | null>(null);
+  const [includeDeposit, setIncludeDeposit] = useState(false);
+  const [depositOverride, setDepositOverride] = useState<string>('');
+  const [depositEdited, setDepositEdited] = useState(false);
   const [showOptionalPayment, setShowOptionalPayment] = useState(false);
   const [paidNow, setPaidNow] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -95,6 +100,9 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         durationUnits: duration,
         paidNow: showOptionalPayment ? Number(paidNow) || 0 : 0,
         paymentMethod,
+        includeDeposit,
+        depositOverride:
+          includeDeposit && depositEdited ? Math.max(0, Number(depositOverride) || 0) : undefined,
       });
       onDone();
     } catch (err) {
@@ -174,9 +182,58 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
               <span className="text-slate-600">{t.rentTotal}</span>
               <span className="font-extrabold text-slate-900">₹{totals.rent.toFixed(0)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-600">{t.depositTotal}</span>
-              <span className="font-bold text-slate-800">₹{totals.deposit.toFixed(0)}</span>
+            <div className="space-y-2 pt-0.5">
+              <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={includeDeposit}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIncludeDeposit(checked);
+                      if (checked && !depositEdited) {
+                        setDepositOverride(String(Math.round(totals.deposit)));
+                      }
+                    }}
+                    className="w-4 h-4 accent-emerald-700"
+                  />
+                  {t.optionalDeposit}
+                </span>
+                {!includeDeposit && (
+                  <span className="font-bold text-slate-400">
+                    ₹0{totals.deposit > 0 ? ` (₹${totals.deposit.toFixed(0)})` : ''}
+                  </span>
+                )}
+              </label>
+
+              {includeDeposit && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    value={depositEdited ? depositOverride : String(Math.round(totals.deposit))}
+                    onChange={(e) => {
+                      setDepositEdited(true);
+                      setDepositOverride(e.target.value);
+                    }}
+                    aria-label={t.depositTotal}
+                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                  />
+                  {depositEdited && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDepositEdited(false);
+                        setDepositOverride(String(Math.round(totals.deposit)));
+                      }}
+                      className="text-[11px] font-bold text-emerald-700 underline shrink-0"
+                    >
+                      {t.useAutoAmount}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <p className="text-[11px] text-emerald-800">{t.priceSnapshotNote}</p>
           </div>
@@ -283,11 +340,26 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           return (
             <div
               key={product.id}
-              className={`rounded-2xl border bg-white p-3 shadow-sm ${
+              className={`relative rounded-2xl border bg-white p-3 shadow-sm ${
                 qty > 0 ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-slate-200'
               }`}
             >
-              <div className="flex items-center gap-2 mb-2">
+              <button
+                type="button"
+                onClick={() => void toggleFavoriteProduct(product.id)}
+                aria-label={product.isFavorite ? 'Remove favorite' : 'Mark favorite'}
+                title={product.isFavorite ? 'Remove from front' : 'Pin to front'}
+                className="absolute top-2 right-2 p-1 rounded-full hover:bg-slate-100"
+              >
+                <Star
+                  className={`w-4 h-4 ${
+                    product.isFavorite
+                      ? 'fill-amber-400 text-amber-500'
+                      : 'text-slate-300'
+                  }`}
+                />
+              </button>
+              <div className="flex items-center gap-2 mb-2 pr-5">
                 <div
                   className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0"
                   style={{ backgroundColor: product.tileColor }}

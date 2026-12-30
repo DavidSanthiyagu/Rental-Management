@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
+import { useLanguage } from '../core/i18n';
 import { useRentalStore } from '../core/rentalStore';
+import { getOwnerStrings } from './ownerI18n';
 
 export const OwnerCorrectionsTab: React.FC = () => {
+  const { lang } = useLanguage();
+  const s = getOwnerStrings(lang).corrections;
   const { rentals, orderAdjustments, correctRentalOrder } = useRentalStore();
   const [rentalId, setRentalId] = useState<string>(rentals[0]?.id ?? '');
   const [fieldChanged, setFieldChanged] = useState<
@@ -21,7 +25,7 @@ export const OwnerCorrectionsTab: React.FC = () => {
     setSuccess(false);
     if (!selectedRental) return;
     if (!reason.trim()) {
-      setError('Reason is mandatory for every order correction.');
+      setError(s.reasonRequired);
       return;
     }
     try {
@@ -47,11 +51,9 @@ export const OwnerCorrectionsTab: React.FC = () => {
       >
         <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
           <ClipboardCheck className="w-4 h-4 text-emerald-700" />
-          Correct Rental Order (Audited)
+          {s.title}
         </h3>
-        <p className="text-xs text-slate-500">
-          Every edit writes an immutable adjustment ledger entry with old/new values, reason, operator, and approval.
-        </p>
+        <p className="text-xs text-slate-500">{s.desc}</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
@@ -107,14 +109,14 @@ export const OwnerCorrectionsTab: React.FC = () => {
           type="text"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Mandatory reason for correction..."
+          placeholder={s.reasonPlaceholder}
           className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
         />
 
         {error && <div className="text-xs font-semibold text-red-600">{error}</div>}
         {success && (
           <div className="text-xs font-semibold text-emerald-700">
-            Correction saved and recorded in immutable adjustment ledger.
+            {s.savedNotice}
           </div>
         )}
 
@@ -122,17 +124,17 @@ export const OwnerCorrectionsTab: React.FC = () => {
           type="submit"
           className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
         >
-          Apply Audited Correction
+          {s.applyBtn}
         </button>
       </form>
 
       {/* Immutable Adjustment Ledger */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
         <h3 className="font-bold text-sm text-slate-900">
-          Immutable Adjustment Ledger ({orderAdjustments.length})
+          {s.ledgerTitle} ({orderAdjustments.length})
         </h3>
         {orderAdjustments.length === 0 ? (
-          <p className="text-xs text-slate-500">No corrections recorded yet.</p>
+          <p className="text-xs text-slate-500">{s.emptyLedger}</p>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {orderAdjustments.map((adj) => (
@@ -153,7 +155,7 @@ export const OwnerCorrectionsTab: React.FC = () => {
                   <span className="font-bold text-emerald-700">{adj.newValueJson}</span>
                 </div>
                 <div className="text-slate-600">
-                  Reason: <em>{adj.reason}</em> · Operator: {adj.operatorId}
+                  {s.reason}: <em>{adj.reason}</em> · {s.operator}: {adj.operatorId}
                 </div>
               </div>
             ))}

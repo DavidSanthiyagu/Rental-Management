@@ -1,9 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { db, requestPersistentStorage } from './db';
+import {
+  fetchPublicKeyJwk,
+  fetchServerEntitlement,
+  getApiBaseUrl,
+  getApiToken,
+  pullSyncChanges,
+  pushSyncBatch,
+} from './apiClient';
 import { verifyEntitlementToken } from './cryptoVerifier';
 import { evaluateEntitlement } from './entitlementGuard';
 import { PricingEngine } from './pricingEngine';
 import type {
+  BranchRecord,
   CachedEntitlement,
   EntitlementDecision,
   OrderAdjustment,
@@ -400,6 +409,8 @@ export interface CreateRentalInput {
   durationUnits: number;
   paidNow: number;
   paymentMethod: PaymentMethod;
+  includeDeposit?: boolean;
+  depositOverride?: number;
 }
 
 export interface ProcessReturnInput {
@@ -451,6 +462,14 @@ export interface UpsertProductInput {
   preallocatedQty: number;
 }
 
+export interface UpsertBranchInput {
+  id?: string;
+  name: string;
+  address?: string;
+  defaultHourlyRate: number;
+  defaultDailyRate: number;
+}
+
 export interface UpsertStaffPermissionInput {
   userId: string;
   name: string;
@@ -460,6 +479,7 @@ export interface UpsertStaffPermissionInput {
   canReturn: boolean;
   canCorrectOrder: boolean;
   maxCorrectionAmount: number;
+  isActive?: boolean;
 }
 
 interface RentalStoreValue {
@@ -468,6 +488,7 @@ interface RentalStoreValue {
   syncing: boolean;
   storagePersisted: boolean;
   lastSuccessfulSyncAt: string | null;
+  branches: BranchRecord[];
   products: RentalProduct[];
   rentals: RentalOrderWithItems[];
   pendingRentals: RentalOrderWithItems[];
@@ -492,7 +513,11 @@ interface RentalStoreValue {
   updateProductOverride: (input: UpdateProductOverrideInput) => Promise<void>;
   upsertProduct: (input: UpsertProductInput) => Promise<RentalProduct>;
   deleteProduct: (productId: string) => Promise<'deleted' | 'archived'>;
+  toggleFavoriteProduct: (productId: string) => Promise<void>;
+  upsertBranch: (input: UpsertBranchInput) => Promise<BranchRecord>;
+  toggleBranchActive: (branchId: string) => Promise<void>;
   upsertStaffPermission: (input: UpsertStaffPermissionInput) => Promise<void>;
+  deleteStaffPermission: (userId: string) => Promise<void>;
   correctRentalOrder: (input: CorrectRentalInput) => Promise<void>;
   resolveRentalConflict: (rentalId: string, resolution: 'keep_local' | 'accept_cloud') => Promise<void>;
   syncNow: () => Promise<void>;
@@ -509,6 +534,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [syncing, setSyncing] = useState(false);
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null);
+  const [branches, setBranches] = useState<BranchRecord[]>([]);
   const [products, setProducts] = useState<RentalProduct[]>([]);
   const [rentals, setRentals] = useState<RentalOrderWithItems[]>([]);
   const [returns, setReturns] = useState<RentalReturnRecord[]>([]);
@@ -521,7 +547,21 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [entitlementDecision, setEntitlementDecision] = useState<EntitlementDecision | null>(null);
 
   const loadFromDb = useCallback(async () => {
+    // Ensure default branch exists even when upgrading from Dexie v1
+    if ((await db.branches.count()) === 0) {
+      await db.branches.put({
+        id: DEMO_BRANCH_ID,
+        businessId: DEMO_BUSINESS_ID,
+        name: 'Main Branch',
+        address: 'Primary Shop',
+        defaultHourlyRate: 50,
+        defaultDailyRate: 180,
+        isActive: true,
+      });
+    }
+
     const [
+      brs,
       prods,
       rnts,
       rItems,
@@ -534,6 +574,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ent,
       lastSyncMeta,
     ] = await Promise.all([
+      db.branches.toArray(),
       db.products.toArray(),
       db.rentals.orderBy('startAt').reverse().toArray(),
       db.rentalItems.toArray(),
@@ -559,6 +600,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       items: itemsByRental.get(r.id) ?? [],
     }));
 
+    setBranches(brs);
     setProducts(prods);
     setRentals(joined);
     setReturns(rRets);
@@ -670,7 +712,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               snapshot.minCharge,
               snapshot.unitRate * qty * input.durationUnits
             );
-            totalDeposit += snapshot.depositPerUnit * qty;
+            if (input.includeDeposit !== false) {
+              totalDeposit += snapshot.depositPerUnit * qty;
+            }
             totalExpected += lineExpected;
 
             await db.products.update(productId, { usedQty: product.usedQty + qty });
@@ -703,6 +747,12 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
           if (items.length === 0) {
             throw new Error('NO_ITEMS_SELECTED');
+          }
+
+          if (input.includeDeposit === false) {
+            totalDeposit = 0;
+          } else if (input.depositOverride !== undefined && !Number.isNaN(input.depositOverride)) {
+            totalDeposit = Math.max(0, input.depositOverride);
           }
 
           createdOrder = {
@@ -1122,12 +1172,61 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [loadFromDb]
   );
 
+  const toggleFavoriteProduct = useCallback(
+    async (productId: string): Promise<void> => {
+      const product = await db.products.get(productId);
+      if (!product) return;
+      await db.products.update(productId, { isFavorite: !product.isFavorite });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  const upsertBranch = useCallback(
+    async (input: UpsertBranchInput): Promise<BranchRecord> => {
+      const id = input.id ?? `br_${uuid().slice(0, 8)}`;
+      const existing = input.id ? await db.branches.get(input.id) : undefined;
+      const record: BranchRecord = {
+        id,
+        businessId: DEMO_BUSINESS_ID,
+        name: input.name.trim(),
+        address: input.address?.trim() || undefined,
+        defaultHourlyRate: Math.max(0, Number(input.defaultHourlyRate) || 0),
+        defaultDailyRate: Math.max(0, Number(input.defaultDailyRate) || 0),
+        isActive: existing?.isActive ?? true,
+      };
+      await db.branches.put(record);
+      await loadFromDb();
+      return record;
+    },
+    [loadFromDb]
+  );
+
+  const toggleBranchActive = useCallback(
+    async (branchId: string): Promise<void> => {
+      const existing = await db.branches.get(branchId);
+      if (!existing) return;
+      await db.branches.update(branchId, { isActive: !existing.isActive });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
   const upsertStaffPermission = useCallback(
     async (input: UpsertStaffPermissionInput): Promise<void> => {
       await db.userPermissions.put({
         ...input,
+        isActive: input.isActive ?? true,
         businessId: DEMO_BUSINESS_ID,
       });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  const deleteStaffPermission = useCallback(
+    async (userId: string): Promise<void> => {
+      await db.userPermissions.delete(userId);
       await loadFromDb();
     },
     [loadFromDb]
@@ -1224,10 +1323,94 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [loadFromDb]
   );
 
-  /** Simulates idempotent outbox sync until the backend Fastify API is wired. */
+  /**
+   * Drains the idempotent outbox:
+   * - When `VITE_API_BASE_URL` + auth token are configured and online, performs
+   *   real `POST /sync/push`, `GET /sync/pull`, and ECDSA-verified `GET /entitlements/current`.
+   * - Otherwise falls back to local demo simulation so offline previews & E2E stay green.
+   */
   const syncNow = useCallback(async () => {
     setSyncing(true);
     try {
+      const apiBaseUrl = getApiBaseUrl();
+      const apiToken = getApiToken();
+
+      if (apiBaseUrl && apiToken && navigator.onLine) {
+        const queued = await db.syncOutbox.where('status').notEqual('synced').toArray();
+        const pushRes =
+          queued.length > 0
+            ? await pushSyncBatch(apiBaseUrl, apiToken, DEMO_DEVICE_ID, queued)
+            : null;
+
+        const lastSeqMeta = await db.syncMetadata.get('last_server_seq');
+        const sinceSeq = Number(lastSeqMeta?.value ?? 0) || 0;
+        const pullRes = await pullSyncChanges(apiBaseUrl, apiToken, sinceSeq);
+
+        const [pubKeyJwk, entRes] = await Promise.all([
+          fetchPublicKeyJwk(apiBaseUrl),
+          fetchServerEntitlement(apiBaseUrl, apiToken),
+        ]);
+        const sigValid = await verifyEntitlementToken(entRes.signedToken, pubKeyJwk);
+
+        await db.transaction(
+          'rw',
+          [db.syncOutbox, db.rentals, db.syncMetadata, db.cachedEntitlements],
+          async () => {
+            if (pushRes) {
+              for (const item of pushRes.results) {
+                const entry = queued.find((q) => q.operationId === item.operationId);
+                if (item.status === 'conflict') {
+                  await db.syncOutbox.update(item.operationId, { status: 'conflict' });
+                  if (entry?.entityType === 'rental') {
+                    await db.rentals.update(entry.entityId, {
+                      syncStatus: 'conflict_pending_review',
+                    });
+                  }
+                } else {
+                  await db.syncOutbox.update(item.operationId, { status: 'synced' });
+                  if (entry?.entityType === 'rental') {
+                    await db.rentals.update(entry.entityId, { syncStatus: 'synced' });
+                  }
+                }
+              }
+            }
+
+            await db.syncMetadata.put({
+              key: 'last_successful_sync_at',
+              value: pullRes.serverTime,
+            });
+            await db.syncMetadata.put({
+              key: 'last_server_seq',
+              value: String(pullRes.serverSeq),
+            });
+
+            if (sigValid) {
+              const serverEnt = entRes.entitlement;
+              await db.cachedEntitlements.put({
+                id: 'current',
+                signedToken: entRes.signedToken,
+                planName: serverEnt.planName,
+                planVersion: serverEnt.planVersion,
+                serverSeq: serverEnt.serverSeq,
+                serverStatus: serverEnt.status,
+                validUntil: serverEnt.validUntil,
+                gracePeriodDays: serverEnt.gracePeriodDays,
+                offlineAllowanceHours: serverEnt.offlineAllowanceHours,
+                offlineAllowanceExceededAction: serverEnt.offlineAllowanceExceededAction,
+                lastVerifiedAt: entRes.serverTime,
+                maxSeenDeviceTime: entRes.serverTime,
+                clockSuspect: false,
+                signatureValid: true,
+              });
+            }
+          }
+        );
+
+        await loadFromDb();
+        return;
+      }
+
+      // Offline / demo fallback simulation
       await new Promise((r) => setTimeout(r, 450));
       const nowIso = new Date().toISOString();
       await db.transaction(
@@ -1302,6 +1485,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     syncing,
     storagePersisted,
     lastSuccessfulSyncAt,
+    branches,
     products,
     rentals,
     returns,
@@ -1319,7 +1503,11 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     updateProductOverride,
     upsertProduct,
     deleteProduct,
+    toggleFavoriteProduct,
+    upsertBranch,
+    toggleBranchActive,
     upsertStaffPermission,
+    deleteStaffPermission,
     correctRentalOrder,
     resolveRentalConflict,
     syncNow,

@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Save, Tags } from 'lucide-react';
+import { useLanguage } from '../core/i18n';
 import { pricingEngine, useRentalStore } from '../core/rentalStore';
+import { getOwnerStrings } from './ownerI18n';
 import type { RentalMode, RentalProduct } from '../core/types';
 
 export const OwnerPricingTab: React.FC = () => {
+  const { lang } = useLanguage();
+  const s = getOwnerStrings(lang).pricing;
   const { products, updateProductOverride } = useRentalStore();
   const [selectedId, setSelectedId] = useState<string>(products[0]?.id ?? '');
   const [scope, setScope] = useState<'branch' | 'global'>('branch');
@@ -65,13 +69,9 @@ export const OwnerPricingTab: React.FC = () => {
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
         <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
           <Tags className="w-4 h-4 text-emerald-700" />
-          Pricing Override Rules
+          {s.title}
         </h3>
-        <p className="text-xs text-slate-500">
-          Precedence: <strong>branch_product_override</strong> &gt;{' '}
-          <strong>global_product_override</strong> &gt; <strong>branch_default</strong> &gt;{' '}
-          <strong>business_default</strong>. Changes apply only to new checkouts (past rentals stay snapshotted).
-        </p>
+        <p className="text-xs text-slate-500">{s.desc}</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <select
@@ -101,7 +101,7 @@ export const OwnerPricingTab: React.FC = () => {
                 scope === 'branch' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
               }`}
             >
-              Branch Override
+              {s.branchOverride}
             </button>
             <button
               type="button"
@@ -113,7 +113,7 @@ export const OwnerPricingTab: React.FC = () => {
                 scope === 'global' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
               }`}
             >
-              Global Override
+              {s.globalOverride}
             </button>
           </div>
         </div>
@@ -121,12 +121,12 @@ export const OwnerPricingTab: React.FC = () => {
         {/* Live Effective Preview */}
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs">
           <div>
-            <div className="text-emerald-800 font-bold">Effective Daily</div>
+            <div className="text-emerald-800 font-bold">{s.effectiveDaily}</div>
             <div className="text-base font-extrabold text-slate-900">₹{effectiveDaily.unitRate}</div>
             <div className="text-[11px] text-emerald-700">{effectiveDaily.source}</div>
           </div>
           <div>
-            <div className="text-emerald-800 font-bold">Effective Hourly</div>
+            <div className="text-emerald-800 font-bold">{s.effectiveHourly}</div>
             <div className="text-base font-extrabold text-slate-900">₹{effectiveHourly.unitRate}</div>
             <div className="text-[11px] text-emerald-700">{effectiveHourly.source}</div>
           </div>
@@ -134,69 +134,69 @@ export const OwnerPricingTab: React.FC = () => {
 
         <form onSubmit={(e) => void handleSave(e)} className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Rental Mode</span>
+            <span>{s.rentalMode}</span>
             <select
               value={rentalMode}
               onChange={(e) => setRentalMode(e.target.value)}
               className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
             >
-              <option value="">(Inherit)</option>
+              <option value="">{s.inherit}</option>
               <option value="daily">daily</option>
               <option value="hourly">hourly</option>
             </select>
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Daily Rate (₹)</span>
+            <span>{s.dailyRate}</span>
             <input
               type="number"
               min="0"
               value={dailyRate}
               onChange={(e) => setDailyRate(e.target.value)}
-              placeholder="(Inherit)"
+              placeholder={s.inherit}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Hourly Rate (₹)</span>
+            <span>{s.hourlyRate}</span>
             <input
               type="number"
               min="0"
               value={hourlyRate}
               onChange={(e) => setHourlyRate(e.target.value)}
-              placeholder="(Inherit)"
+              placeholder={s.inherit}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Min Charge (₹)</span>
+            <span>{s.minCharge}</span>
             <input
               type="number"
               min="0"
               value={minCharge}
               onChange={(e) => setMinCharge(e.target.value)}
-              placeholder="(Inherit)"
+              placeholder={s.inherit}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Deposit / Unit (₹)</span>
+            <span>{s.depositPerUnit}</span>
             <input
               type="number"
               min="0"
               value={depositPerUnit}
               onChange={(e) => setDepositPerUnit(e.target.value)}
-              placeholder="(Inherit)"
+              placeholder={s.inherit}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Overdue Rate (₹)</span>
+            <span>{s.overdueRate}</span>
             <input
               type="number"
               min="0"
               value={overdueRatePerUnit}
               onChange={(e) => setOverdueRatePerUnit(e.target.value)}
-              placeholder="(Inherit)"
+              placeholder={s.inherit}
               className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
             />
           </label>
@@ -206,7 +206,7 @@ export const OwnerPricingTab: React.FC = () => {
             className="col-span-2 sm:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
           >
             <Save className="w-4 h-4" />
-            <span>{saved ? 'Saved Override!' : `Save ${scope === 'branch' ? 'Branch' : 'Global'} Override`}</span>
+            <span>{saved ? s.saved : scope === 'branch' ? s.saveBranch : s.saveGlobal}</span>
           </button>
         </form>
       </div>

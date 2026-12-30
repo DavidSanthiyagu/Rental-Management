@@ -6,5 +6,24 @@
     font-family: system-ui, -apple-system, 'Noto Sans Tamil', 'Latha', sans-serif;
     touch-action: manipulation;
     overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
   }
+
+  /* Prevent iOS Safari auto-zoom when tapping form inputs on mobile */
+  @media (max-width: 640px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+/* Clean touch-scrollable tab strips on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

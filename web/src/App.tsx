@@ -27,9 +27,19 @@ export default function App() {
     isOnline,
     syncing,
     queuedSyncCount,
+    rentals,
+    outbox,
     entitlementDecision,
     syncNow,
   } = useRentalStore();
+  const hasSyncError =
+    rentals.some((r) => r.syncStatus === 'conflict_pending_review') ||
+    outbox.some((o) => o.status === 'failed' || o.status === 'conflict');
+  const syncButtonClass = hasSyncError
+    ? 'bg-red-600 hover:bg-red-700 text-white'
+    : queuedSyncCount > 0 || !isOnline || syncing
+    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+    : 'bg-emerald-500 hover:bg-emerald-600 text-white';
   const { t, lang, toggleLang } = useLanguage();
   const [portal, setPortal] = useState<'staff' | 'owner' | 'admin'>('staff');
   const [tab, setTab] = useState<StaffTab>('home');
@@ -62,13 +72,13 @@ export default function App() {
 
   return (
     <div
-      className={`mx-auto min-h-screen bg-slate-50 flex flex-col shadow-sm transition-all ${
+      className={`mx-auto min-h-dvh bg-slate-50 flex flex-col shadow-sm transition-all ${
         isWide ? 'max-w-4xl' : 'max-w-md'
       }`}
     >
       {/* Header */}
       <header
-        className={`sticky top-0 z-20 text-white px-4 py-3 flex items-center justify-between gap-2 shadow-sm ${
+        className={`sticky top-0 z-20 text-white px-3 sm:px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 shadow-sm ${
           isAdmin ? 'bg-indigo-800' : isOwner ? 'bg-slate-900' : 'bg-emerald-700'
         }`}
       >
@@ -78,7 +88,13 @@ export default function App() {
           className="text-left min-w-0"
         >
           <div className="text-base font-extrabold leading-tight truncate">
-            {isAdmin ? 'Platform Admin' : isOwner ? 'Owner Portal' : t.appName}
+            {isAdmin
+              ? 'Platform Admin'
+              : isOwner
+              ? lang === 'ta'
+                ? 'உரிமையாளர் தளம்'
+                : 'Owner Portal'
+              : t.appName}
           </div>
           <div className="flex items-center gap-1.5 text-[11px] text-white/80">
             {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
@@ -131,7 +147,8 @@ export default function App() {
             type="button"
             disabled={syncing}
             onClick={() => void syncNow()}
-            className="inline-flex items-center gap-1 rounded-xl bg-white/20 px-2.5 py-1.5 text-xs font-bold backdrop-blur-sm active:bg-white/30"
+            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-sm transition-colors disabled:opacity-70 ${syncButtonClass}`}
+            title={hasSyncError ? 'Sync issue' : queuedSyncCount > 0 || !isOnline ? 'Pending sync' : 'Synced'}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
             <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
@@ -163,7 +180,11 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 overflow-y-auto ${isWide ? 'pb-6' : 'pb-20'}`}>
+      <main
+        className={`flex-1 overflow-y-auto ${
+          isWide ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+        }`}
+      >
         {isAdmin ? (
           <AdminPortal />
         ) : isOwner ? (
@@ -189,7 +210,7 @@ export default function App() {
 
       {/* Staff Bottom Navigation */}
       {!isWide && (
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white border-t border-slate-200 grid grid-cols-5 px-1 py-1.5 shadow-lg">
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
           {navItems.map((item) => {
             const active = tab === item.id;
             return (
@@ -197,7 +218,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`flex flex-col items-center justify-center rounded-xl py-1 px-0.5 text-[10px] font-bold transition-colors ${
+                className={`flex flex-col items-center justify-center rounded-xl py-1.5 min-h-[48px] px-0.5 text-[10px] font-bold transition-colors active:scale-95 ${
                   active ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
                 }`}
               >

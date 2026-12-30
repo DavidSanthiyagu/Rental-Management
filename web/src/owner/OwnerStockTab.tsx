@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { Boxes, Save } from 'lucide-react';
+import { useLanguage } from '../core/i18n';
 import { DEMO_DEVICE_ID, useRentalStore } from '../core/rentalStore';
+import { getOwnerStrings } from './ownerI18n';
 
 export const OwnerStockTab: React.FC = () => {
+  const { lang } = useLanguage();
+  const s = getOwnerStrings(lang).stock;
   const { products, stockMovements, updateProductAllocation } = useRentalStore();
   const [draftQty, setDraftQty] = useState<Record<string, string>>({});
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -21,12 +25,10 @@ export const OwnerStockTab: React.FC = () => {
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <Boxes className="w-4 h-4 text-emerald-700" />
-            Exclusive Offline Allocations ({DEMO_DEVICE_ID})
+            {s.title} ({DEMO_DEVICE_ID})
           </h3>
         </div>
-        <p className="text-xs text-slate-500">
-          Each phone receives an exclusive offline quota per product so multiple phones in a branch cannot double-allocate while offline.
-        </p>
+        <p className="text-xs text-slate-500">{s.desc}</p>
 
         <div className="space-y-2.5">
           {products.map((p) => {
@@ -42,7 +44,7 @@ export const OwnerStockTab: React.FC = () => {
                     {p.nameTa} <span className="text-slate-400 font-normal">({p.nameEn})</span>
                   </div>
                   <div className="text-xs text-slate-500">
-                    Used: <strong>{p.usedQty}</strong> · Available offline:{' '}
+                    {s.used}: <strong>{p.usedQty}</strong> · {s.availableOffline}:{' '}
                     <strong className={avail > 0 ? 'text-emerald-700' : 'text-red-600'}>
                       {avail}
                     </strong>
@@ -51,7 +53,7 @@ export const OwnerStockTab: React.FC = () => {
 
                 <div className="flex items-center gap-2">
                   <label className="text-xs text-slate-600 flex items-center gap-1.5">
-                    <span>Quota</span>
+                    <span>{s.quota}</span>
                     <input
                       type="number"
                       min={p.usedQty}
@@ -68,7 +70,7 @@ export const OwnerStockTab: React.FC = () => {
                     className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{savedId === p.id ? 'Saved' : 'Update'}</span>
+                    <span>{savedId === p.id ? s.saved : s.update}</span>
                   </button>
                 </div>
               </div>
@@ -80,12 +82,10 @@ export const OwnerStockTab: React.FC = () => {
       {/* Recent Stock Movements */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
         <h3 className="font-bold text-sm text-slate-900">
-          Stock Movements Ledger ({stockMovements.length})
+          {s.ledgerTitle} ({stockMovements.length})
         </h3>
         {stockMovements.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            Stock changes from rentals, returns, damages, and quota updates will appear here.
-          </p>
+          <p className="text-xs text-slate-500">{s.emptyLedger}</p>
         ) : (
           <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
             {stockMovements.slice(0, 20).map((m) => {

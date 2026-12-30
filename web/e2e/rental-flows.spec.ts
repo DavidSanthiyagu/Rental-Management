@@ -18,7 +18,7 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await expect(page.getByText('Give Rent').first()).toBeVisible();
   });
 
-  test('completes 2-step Give Rent flow without mandatory payment on Step 1', async ({ page }) => {
+  test('completes 2-step Give Rent flow without mandatory payment on Step 1 and with editable optional deposit', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
 
@@ -29,6 +29,10 @@ test.describe('Rental Management PWA — E2E Automation', () => {
 
     // Step 1 should NOT show payment inputs
     await expect(page.getByPlaceholder('Paid now')).toHaveCount(0);
+
+    // Pin the second item as favourite and verify star toggles
+    await page.getByRole('button', { name: 'Mark favorite' }).nth(1).click();
+    await expect(page.getByRole('button', { name: 'Remove favorite' }).first()).toBeVisible();
 
     // Select 1 unit of first product
     const plusButtons = page.locator('button').filter({ has: page.locator('svg.lucide-plus') });
@@ -41,13 +45,51 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await page.getByRole('button', { name: /Next: Summary/i }).click();
     await expect(page.getByText('Rental Summary')).toBeVisible();
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
-    await expect(page.getByText(/Advance payment \(optional/i)).toBeVisible();
+    await expect(page.getByText('Advance payment')).toBeVisible();
+    await expect(page.getByText('Include deposit')).toBeVisible();
+
+    // Optional deposit can be toggled and edited
+    await page.getByText('Include deposit').click();
+    const depositInput = page.getByRole('spinbutton', { name: 'Deposit' });
+    await depositInput.fill('250');
+    await expect(depositInput).toHaveValue('250');
 
     // Submit with default unpaid (0)
     await page.getByRole('button', { name: /Submit & Save Rental/i }).click();
 
     // Redirects to Pending and shows the new rental
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
+  });
+
+  test('Owner Portal supports Branches, Staff assignment, Reports, and Tamil toggle', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'EN' }).click();
+    await page.getByRole('button', { name: 'Owner', exact: true }).click();
+
+    // Create a branch
+    await page.getByRole('button', { name: 'Branches', exact: true }).click();
+    await page.getByLabel(/Branch Name/i).fill('North Branch');
+    await page.getByRole('button', { name: 'Add Branch' }).click();
+    await expect(page.getByText('North Branch')).toBeVisible();
+
+    // Open Reports & switch period/views
+    await page.getByRole('button', { name: 'Reports', exact: true }).click();
+    await page.getByRole('button', { name: 'Daily', exact: true }).click();
+    await page.getByRole('button', { name: 'Insights', exact: true }).click();
+    await expect(page.getByText('Payment Mix')).toBeVisible();
+
+    // Switch Owner Portal to Tamil
+    await page.getByRole('button', { name: 'தமிழ்' }).click();
+    await expect(page.getByText('உரிமையாளர் தளம்')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'கிளைகள்', exact: true })).toBeVisible();
+  });
+
+  test('mobile viewport renders bottom nav and sync button cleanly', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('navigation')).toBeVisible();
+    const syncBtn = page.locator('header button').last();
+    await expect(syncBtn).toBeVisible();
   });
 
   test('calculates auto rent on Return and allows manual edit + reset', async ({ page }) => {
@@ -75,6 +117,7 @@ test.describe('Rental Management PWA — E2E Automation', () => {
 
   test('Owner Portal can add and delete an unused catalog item', async ({ page }) => {
     await page.goto('/');
+    await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
     await page.getByRole('button', { name: 'Items', exact: true }).click();
 

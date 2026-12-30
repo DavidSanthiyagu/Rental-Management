@@ -73,6 +73,8 @@ export interface RentalProduct {
   usedQty: number;
   /** Soft-delete flag so historical rentals stay intact (default true). */
   isActive?: boolean;
+  /** Pins frequently rented items to the front of Select Items. */
+  isFavorite?: boolean;
 }
 
 export interface PriceSnapshot {
@@ -213,6 +215,16 @@ export interface MediaBlobRecord {
   createdAt: string;
 }
 
+export interface BranchRecord {
+  id: string;
+  businessId: string;
+  name: string;
+  address?: string;
+  defaultHourlyRate: number;
+  defaultDailyRate: number;
+  isActive: boolean;
+}
+
 export interface UserPermission {
   userId: string;
   businessId: string;
@@ -223,6 +235,7 @@ export interface UserPermission {
   canReturn: boolean;
   canCorrectOrder: boolean;
   maxCorrectionAmount: number;
+  isActive?: boolean;
 }
 
 export interface CachedEntitlement {

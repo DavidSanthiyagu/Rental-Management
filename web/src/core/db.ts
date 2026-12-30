@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  BranchRecord,
   CachedEntitlement,
   CustomerRecord,
   MediaBlobRecord,
@@ -21,6 +22,7 @@ import type {
  * permissions, durable sync outbox, compressed photo blobs, and cached entitlements.
  */
 export class RentalDatabase extends Dexie {
+  branches!: Table<BranchRecord, string>;
   products!: Table<RentalProduct, string>;
   customers!: Table<CustomerRecord, string>;
   rentals!: Table<RentalOrder, string>;
@@ -52,6 +54,10 @@ export class RentalDatabase extends Dexie {
       mediaBlobs: 'id, entityType, entityId, uploadStatus, createdAt',
       cachedEntitlements: 'id',
       syncMetadata: 'key',
+    });
+
+    this.version(2).stores({
+      branches: 'id, businessId, isActive',
     });
   }
 }

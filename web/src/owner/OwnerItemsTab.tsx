@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { PackagePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { useLanguage } from '../core/i18n';
 import { ProductIcon } from '../core/ProductIcon';
 import { useRentalStore } from '../core/rentalStore';
 import { db } from '../core/db';
+import { getOwnerStrings } from './ownerI18n';
 import type { RentalMode, RentalProduct } from '../core/types';
 
 const ICON_OPTIONS: Array<{ key: RentalProduct['iconKey']; label: string }> = [
@@ -17,6 +19,8 @@ const ICON_OPTIONS: Array<{ key: RentalProduct['iconKey']; label: string }> = [
 const COLOR_OPTIONS = ['#15803d', '#1d4ed8', '#b45309', '#7e22ce', '#0f766e', '#334155', '#be123c'];
 
 export const OwnerItemsTab: React.FC = () => {
+  const { lang } = useLanguage();
+  const s = getOwnerStrings(lang).items;
   const { products, upsertProduct, deleteProduct, reload } = useRentalStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nameTa, setNameTa] = useState('');
@@ -130,7 +134,7 @@ export const OwnerItemsTab: React.FC = () => {
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <PackagePlus className="w-4 h-4 text-emerald-700" />
-            {editingId ? 'Edit Item' : 'Add New Item'}
+            {editingId ? s.editItem : s.addNewItem}
           </h3>
           {editingId && (
             <button
@@ -138,14 +142,14 @@ export const OwnerItemsTab: React.FC = () => {
               onClick={resetForm}
               className="text-xs font-semibold text-slate-500 hover:text-slate-800"
             >
-              Cancel Edit
+              {s.cancelEdit}
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Tamil Name *</span>
+            <span>{s.tamilName}</span>
             <input
               type="text"
               value={nameTa}
@@ -155,7 +159,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>English Name</span>
+            <span>{s.englishName}</span>
             <input
               type="text"
               value={nameEn}
@@ -165,7 +169,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Category (Tamil)</span>
+            <span>{s.categoryTa}</span>
             <input
               type="text"
               value={categoryTa}
@@ -174,7 +178,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Unit (Tamil)</span>
+            <span>{s.unitTa}</span>
             <input
               type="text"
               value={unitTa}
@@ -187,7 +191,7 @@ export const OwnerItemsTab: React.FC = () => {
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Mode</span>
+            <span>{s.mode}</span>
             <select
               value={defaultMode}
               onChange={(e) => setDefaultMode(e.target.value as RentalMode)}
@@ -198,7 +202,7 @@ export const OwnerItemsTab: React.FC = () => {
             </select>
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Daily (₹)</span>
+            <span>{s.daily}</span>
             <input
               type="number"
               min="0"
@@ -208,7 +212,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Hourly (₹)</span>
+            <span>{s.hourly}</span>
             <input
               type="number"
               min="0"
@@ -218,7 +222,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Deposit (₹)</span>
+            <span>{s.deposit}</span>
             <input
               type="number"
               min="0"
@@ -228,7 +232,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Overdue (₹)</span>
+            <span>{s.overdue}</span>
             <input
               type="number"
               min="0"
@@ -241,7 +245,7 @@ export const OwnerItemsTab: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Initial Offline Quota</span>
+            <span>{s.initialQuota}</span>
             <input
               type="number"
               min="0"
@@ -251,7 +255,7 @@ export const OwnerItemsTab: React.FC = () => {
             />
           </label>
           <label className="text-xs text-slate-600 space-y-1">
-            <span>Icon</span>
+            <span>{s.icon}</span>
             <select
               value={iconKey}
               onChange={(e) => setIconKey(e.target.value as RentalProduct['iconKey'])}
@@ -265,7 +269,7 @@ export const OwnerItemsTab: React.FC = () => {
             </select>
           </label>
           <div className="space-y-1">
-            <span className="text-xs text-slate-600 block">Tile Color</span>
+            <span className="text-xs text-slate-600 block">{s.tileColor}</span>
             <div className="flex items-center gap-1.5 py-1">
               {COLOR_OPTIONS.map((c) => (
                 <button
@@ -289,13 +293,15 @@ export const OwnerItemsTab: React.FC = () => {
           type="submit"
           className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
         >
-          {editingId ? 'Save Changes' : 'Add Item'}
+          {editingId ? s.saveChanges : s.addBtn}
         </button>
       </form>
 
       {/* Catalog List */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-        <h3 className="font-bold text-sm text-slate-900">Catalog Items ({products.length})</h3>
+        <h3 className="font-bold text-sm text-slate-900">
+          {s.catalogItems} ({products.length})
+        </h3>
         <div className="space-y-2">
           {products.map((p) => {
             const archived = p.isActive === false;
@@ -319,13 +325,13 @@ export const OwnerItemsTab: React.FC = () => {
                       <span className="text-slate-400 font-normal">({p.nameEn})</span>
                       {archived && (
                         <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                          Archived
+                          {s.archived}
                         </span>
                       )}
                     </div>
                     <div className="text-xs text-slate-500">
                       {p.categoryTa} · ₹{p.globalOverride?.dailyRate ?? 0}/day · ₹
-                      {p.globalOverride?.hourlyRate ?? 0}/hr · Quota {p.preallocatedQty} (Used{' '}
+                      {p.globalOverride?.hourlyRate ?? 0}/hr · {s.quota} {p.preallocatedQty} ({s.used}{' '}
                       {p.usedQty})
                     </div>
                   </div>
@@ -339,7 +345,7 @@ export const OwnerItemsTab: React.FC = () => {
                       className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Restore</span>
+                      <span>{s.restore}</span>
                     </button>
                   ) : (
                     <>

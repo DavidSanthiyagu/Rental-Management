@@ -1,0 +1,117 @@
+import type { CachedEntitlement, SyncOutboxEntry } from './types';
+
+const TOKEN_STORAGE_KEY = 'rental_pwa_api_token';
+
+export function getApiBaseUrl(): string {
+  return (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, '') ?? '';
+}
+
+export function getApiToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setApiToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors in restricted browsing contexts
+  }
+}
+
+export interface SyncPushResultItem {
+  operationId: string;
+  status: 'applied' | 'duplicate' | 'conflict';
+  conflictId?: string;
+}
+
+export interface SyncPushResponse {
+  syncedAt: string;
+  results: SyncPushResultItem[];
+}
+
+export interface SyncPullResponse {
+  serverTime: string;
+  serverSeq: number;
+  rentals: Array<Record<string, unknown>>;
+  products: Array<Record<string, unknown>>;
+  openConflicts: Array<Record<string, unknown>>;
+}
+
+export interface EntitlementApiResponse {
+  signedToken: string;
+  entitlement: {
+    planName: string;
+    planVersion: number;
+    serverSeq: number;
+    status: CachedEntitlement['serverStatus'];
+    validUntil: string;
+    gracePeriodDays: number;
+    offlineAllowanceHours: number;
+    offlineAllowanceExceededAction: CachedEntitlement['offlineAllowanceExceededAction'];
+    issuedAt: string;
+  };
+  serverTime: string;
+}
+
+async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    throw new Error(`API_ERROR_${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
+export async function fetchPublicKeyJwk(baseUrl: string): Promise<JsonWebKey> {
+  const data = await fetchJson<{ jwk: JsonWebKey }>(`${baseUrl}/entitlements/public-key`);
+  return data.jwk;
+}
+
+export async function pushSyncBatch(
+  baseUrl: string,
+  token: string,
+  deviceId: string,
+  outboxEntries: SyncOutboxEntry[]
+): Promise<SyncPushResponse> {
+  return fetchJson<SyncPushResponse>(`${baseUrl}/sync/push`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      deviceId,
+      appVersion: '0.1.0-pwa',
+      operations: outboxEntries.map((entry) => ({
+        operationId: entry.operationId,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        action: entry.action,
+        payload: JSON.parse(entry.payloadJson) as Record<string, unknown>,
+      })),
+    }),
+  });
+}
+
+export async function pullSyncChanges(
+  baseUrl: string,
+  token: string,
+  sinceSeq = 0
+): Promise<SyncPullResponse> {
+  return fetchJson<SyncPullResponse>(`${baseUrl}/sync/pull?sinceSeq=${sinceSeq}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function fetchServerEntitlement(
+  baseUrl: string,
+  token: string
+): Promise<EntitlementApiResponse> {
+  return fetchJson<EntitlementApiResponse>(`${baseUrl}/entitlements/current`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
