@@ -205,3 +205,62 @@ export async function deactivateStaffAccount(
     headers: { Authorization: `Bearer ${token}` },
   });
 }
+
+export interface AdminBusinessApiItem {
+  id: string;
+  name: string;
+  status: string;
+  branch_count: number;
+  device_count: number;
+  active_users?: number;
+  last_sync_at: string | null;
+  plan_id?: string | null;
+  plan_name?: string | null;
+  subscription_status?: string | null;
+  is_complimentary?: boolean | null;
+  is_lifetime?: boolean | null;
+  valid_until?: string | null;
+}
+
+export interface CreateAdminBusinessPayload {
+  name: string;
+  ownerName: string;
+  ownerPhone: string;
+  ownerPin: string;
+  planId: string;
+  planName?: string;
+  trialDays: number;
+  branchName?: string;
+  preferredLang?: 'ta' | 'en';
+}
+
+export async function listAdminBusinesses(
+  baseUrl: string,
+  token: string
+): Promise<AdminBusinessApiItem[]> {
+  const data = await fetchJson<{ businesses: AdminBusinessApiItem[] }>(
+    `${baseUrl}/admin/businesses`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  return data.businesses;
+}
+
+export async function createAdminBusiness(
+  baseUrl: string,
+  token: string,
+  payload: CreateAdminBusinessPayload
+): Promise<{ business: AdminBusinessApiItem; owner: { id: string; name: string; phone: string; branchId: string } }> {
+  return fetchJson<{
+    business: AdminBusinessApiItem;
+    owner: { id: string; name: string; phone: string; branchId: string };
+  }>(`${baseUrl}/admin/businesses`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+}
