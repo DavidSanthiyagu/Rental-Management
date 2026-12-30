@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  ClipboardList,
   Clock,
   Wallet,
 } from 'lucide-react';
@@ -15,7 +16,7 @@ interface Props {
 
 export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
   const { t, lang } = useLanguage();
-  const { pendingRentals, todayNetMoney, entitlementDecision } = useRentalStore();
+  const { pendingRentals, rentals, todayNetMoney, entitlementDecision } = useRentalStore();
   const overdueCount = pendingRentals.filter(
     (r) => Date.parse(r.expectedReturnAt) < Date.now()
   ).length;
@@ -25,30 +26,33 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
   const tiles: Array<{
     tab: StaffTab;
     label: string;
-    bg: string;
+    iconBg: string;
+    badgeBg: string;
     icon: React.ReactNode;
     badge?: string;
-    disabled?: boolean;
   }> = [
     {
       tab: 'give_rent',
       label: t.giveRent,
-      bg: giveRentBlocked ? 'bg-slate-400' : 'bg-emerald-700 active:bg-emerald-800',
-      icon: <ArrowUpRight className="w-10 h-10" />,
+      iconBg: giveRentBlocked ? 'bg-slate-400' : 'bg-emerald-700',
+      badgeBg: 'bg-emerald-700',
+      icon: <ArrowUpRight className="w-8 h-8" />,
       badge: giveRentBlocked ? (lang === 'ta' ? 'நிறுத்தம்' : 'Paused') : undefined,
     },
     {
       tab: 'return',
       label: t.returnItem,
-      bg: 'bg-blue-700 active:bg-blue-800',
-      icon: <ArrowDownLeft className="w-10 h-10" />,
+      iconBg: 'bg-blue-600',
+      badgeBg: 'bg-blue-500',
+      icon: <ArrowDownLeft className="w-8 h-8" />,
       badge: pendingRentals.length > 0 ? `${pendingRentals.length}` : undefined,
     },
     {
       tab: 'pending',
       label: t.pending,
-      bg: overdueCount > 0 ? 'bg-red-600 active:bg-red-700' : 'bg-amber-600 active:bg-amber-700',
-      icon: <Clock className="w-10 h-10" />,
+      iconBg: overdueCount > 0 ? 'bg-red-600' : 'bg-orange-500',
+      badgeBg: overdueCount > 0 ? 'bg-red-600' : 'bg-orange-500',
+      icon: <Clock className="w-8 h-8" />,
       badge:
         overdueCount > 0
           ? `${overdueCount} ${t.overdueBadge}`
@@ -59,9 +63,10 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
     {
       tab: 'today_money',
       label: t.todayMoney,
-      bg: 'bg-teal-700 active:bg-teal-800',
-      icon: <Wallet className="w-10 h-10" />,
-      badge: `₹${todayNetMoney.toFixed(0)}`,
+      iconBg: 'bg-teal-700',
+      badgeBg: 'bg-teal-700',
+      icon: <Wallet className="w-8 h-8" />,
+      badge: `₹${todayNetMoney.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
     },
   ];
 
@@ -73,20 +78,40 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
             key={tile.tab}
             type="button"
             onClick={() => onNavigate(tile.tab)}
-            className={`${tile.bg} relative flex flex-col items-center justify-center rounded-3xl p-5 min-h-[168px] text-white shadow-md transition-transform active:scale-[0.98]`}
+            className="relative flex flex-col items-center justify-center rounded-3xl bg-white border border-slate-100 p-5 min-h-[168px] text-slate-900 shadow-sm hover:shadow-md transition-all active:scale-[0.98]"
           >
             {tile.badge && (
-              <span className="absolute top-3 right-3 rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-bold backdrop-blur-sm">
+              <span
+                className={`${tile.badgeBg} absolute top-3 right-3 rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-sm`}
+              >
                 {tile.badge}
               </span>
             )}
-            <div className="mb-3 rounded-2xl bg-white/20 p-3">{tile.icon}</div>
-            <span className="text-center text-base font-bold leading-snug">
+            <div className={`${tile.iconBg} mb-3.5 rounded-2xl p-3.5 text-white shadow-sm`}>
+              {tile.icon}
+            </div>
+            <span className="text-center text-base font-extrabold leading-snug text-slate-900">
               {tile.label}
             </span>
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        onClick={() => onNavigate('orders')}
+        className="w-full relative flex items-center justify-center gap-3 rounded-3xl bg-indigo-600 active:bg-indigo-700 p-4 text-white shadow-md transition-transform active:scale-[0.98]"
+      >
+        <div className="rounded-2xl bg-white/20 p-2.5">
+          <ClipboardList className="w-6 h-6" />
+        </div>
+        <span className="text-base font-extrabold">{t.orders}</span>
+        {rentals.length > 0 && (
+          <span className="absolute top-3 right-4 rounded-full bg-white/25 px-2.5 py-0.5 text-xs font-bold backdrop-blur-sm">
+            {rentals.length}
+          </span>
+        )}
+      </button>
     </div>
   );
 };

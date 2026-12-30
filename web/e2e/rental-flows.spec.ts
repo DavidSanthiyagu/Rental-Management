@@ -46,10 +46,10 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await expect(page.getByText('Rental Summary')).toBeVisible();
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
     await expect(page.getByText('Advance payment')).toBeVisible();
-    await expect(page.getByText('Include deposit')).toBeVisible();
+    await expect(page.getByText('Deposit', { exact: true })).toBeVisible();
 
     // Optional deposit can be toggled and edited
-    await page.getByText('Include deposit').click();
+    await page.getByText('Deposit', { exact: true }).click();
     const depositInput = page.getByRole('spinbutton', { name: 'Deposit' });
     await depositInput.fill('250');
     await expect(depositInput).toHaveValue('250');
@@ -66,14 +66,15 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
 
-    // Create a branch
+    // Create a branch under Configuration
+    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
     await page.getByRole('button', { name: 'Branches', exact: true }).click();
     await page.getByLabel(/Branch Name/i).fill('North Branch');
     await page.getByRole('button', { name: 'Add Branch' }).click();
     await expect(page.getByText('North Branch')).toBeVisible();
 
-    // Open Reports & switch period/views
-    await page.getByRole('button', { name: 'Reports', exact: true }).click();
+    // Open Overview (includes Reports & Insights) & switch period/views
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
     await page.getByRole('button', { name: 'Daily', exact: true }).click();
     await page.getByRole('button', { name: 'Insights', exact: true }).click();
     await expect(page.getByText('Payment Mix')).toBeVisible();
@@ -81,7 +82,7 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     // Switch Owner Portal to Tamil
     await page.getByRole('button', { name: 'தமிழ்' }).click();
     await expect(page.getByText('உரிமையாளர் தளம்')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'கிளைகள்', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'அமைப்புகள்', exact: true })).toBeVisible();
   });
 
   test('mobile viewport renders bottom nav and sync button cleanly', async ({ page }) => {
@@ -119,9 +120,10 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
+    await page.getByRole('button', { name: 'Stock', exact: true }).click();
     await page.getByRole('button', { name: 'Items', exact: true }).click();
 
-    await page.getByPlaceholder('e.g., பிளாஸ்டிக் சேர்').fill('சோதனை பொருள்');
+    await page.getByPlaceholder(/plastic chair/i).first().fill('சோதனை பொருள்');
     await page.getByPlaceholder('e.g., Plastic Chair').fill('E2E Bench');
     await page.getByRole('button', { name: 'Add Item' }).click();
 

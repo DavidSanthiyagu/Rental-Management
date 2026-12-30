@@ -12,6 +12,10 @@ import {
 import { useLanguage } from '../../core/i18n';
 import { ProductIcon } from '../../core/ProductIcon';
 import { pricingEngine, useRentalStore } from '../../core/rentalStore';
+import {
+  transliterateLastWordOnSpace,
+  transliterateWordToTamil,
+} from '../../core/tamilTransliterate';
 import type { PaymentMethod, RentalMode } from '../../core/types';
 
 interface Props {
@@ -77,11 +81,31 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
     });
   };
 
+  const handleReset = () => {
+    setSelectedQty({});
+    setMode('daily');
+    setDuration(1);
+    setCustomerName('');
+    setCustomerPhone('');
+    setCustomerPhoto(null);
+    setIncludeDeposit(false);
+    setDepositOverride('');
+    setDepositEdited(false);
+    setShowOptionalPayment(false);
+    setPaidNow('');
+    setPaymentMethod('cash');
+    setError(null);
+  };
+
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (totals.count === 0) {
       setError(t.noItemsSelected);
+      return;
+    }
+    if (!customerName.trim()) {
+      setError(t.customerNameRequired);
       return;
     }
     setStep('summary');
@@ -235,7 +259,6 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
                 </div>
               )}
             </div>
-            <p className="text-[11px] text-emerald-800">{t.priceSnapshotNote}</p>
           </div>
         </div>
 
@@ -301,6 +324,17 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           <CheckCircle2 className="w-5 h-5" />
           <span>{t.submitRental}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            handleReset();
+            setStep('form');
+          }}
+          className="w-full rounded-2xl border border-slate-300 bg-white py-3 text-sm font-bold text-slate-700 active:bg-slate-100"
+        >
+          {t.cancel}
+        </button>
       </div>
     );
   }
@@ -308,14 +342,14 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
   // Step 1: Select items + customer details (no payment inputs here)
   return (
     <form onSubmit={handleNext} className="p-4 pb-28 space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-900">{t.selectItems}</h2>
-        <div className="inline-flex rounded-xl bg-slate-200 p-1 text-sm font-semibold">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-extrabold text-slate-900">{t.selectItems}</h2>
+        <div className="inline-flex rounded-xl bg-white border border-slate-200 p-0.5 text-xs font-bold shadow-sm">
           <button
             type="button"
             onClick={() => setMode('daily')}
-            className={`px-3 py-1 rounded-lg ${
-              mode === 'daily' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
+            className={`px-3 py-1.5 rounded-lg transition-colors ${
+              mode === 'daily' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'
             }`}
           >
             {t.modeDaily}
@@ -323,8 +357,8 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           <button
             type="button"
             onClick={() => setMode('hourly')}
-            className={`px-3 py-1 rounded-lg ${
-              mode === 'hourly' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
+            className={`px-3 py-1.5 rounded-lg transition-colors ${
+              mode === 'hourly' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'
             }`}
           >
             {t.modeHourly}
@@ -332,7 +366,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {activeProducts.map((product) => {
           const avail = product.preallocatedQty - product.usedQty;
           const qty = selectedQty[product.id] ?? 0;
@@ -340,7 +374,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           return (
             <div
               key={product.id}
-              className={`relative rounded-2xl border bg-white p-3 shadow-sm ${
+              className={`relative rounded-2xl border bg-white p-3 shadow-sm transition-all ${
                 qty > 0 ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-slate-200'
               }`}
             >
@@ -349,7 +383,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
                 onClick={() => void toggleFavoriteProduct(product.id)}
                 aria-label={product.isFavorite ? 'Remove favorite' : 'Mark favorite'}
                 title={product.isFavorite ? 'Remove from front' : 'Pin to front'}
-                className="absolute top-2 right-2 p-1 rounded-full hover:bg-slate-100"
+                className="absolute top-2.5 right-2.5 p-1 rounded-full hover:bg-slate-100"
               >
                 <Star
                   className={`w-4 h-4 ${
@@ -359,44 +393,48 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
                   }`}
                 />
               </button>
-              <div className="flex items-center gap-2 mb-2 pr-5">
+
+              <div className="flex items-center gap-2.5 mb-2.5 pr-6">
                 <div
-                  className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0"
+                  className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 shadow-sm"
                   style={{ backgroundColor: product.tileColor }}
                 >
                   <ProductIcon iconKey={product.iconKey} className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-bold text-sm text-slate-900 truncate">
+                  <div className="font-extrabold text-sm text-slate-900 truncate">
                     {lang === 'ta' ? product.nameTa : product.nameEn}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs font-semibold text-slate-500">
                     ₹{snap.unitRate}/{mode === 'daily' ? t.modeDaily : t.modeHourly}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
-                <span>{t.availableQty(avail)}</span>
-                <span className="truncate max-w-[85px]" title={t.priceSourceLabels[snap.source]}>
-                  {t.priceSourceLabels[snap.source]}
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                  {t.availableQty(avail)}
                 </span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl bg-slate-100 p-1">
-                <button
-                  type="button"
-                  onClick={() => adjustQty(product.id, -1, avail)}
-                  className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shadow-sm active:bg-slate-50"
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="text-base font-bold text-slate-900">{qty}</span>
-                <button
-                  type="button"
-                  onClick={() => adjustQty(product.id, 1, avail)}
-                  className="w-9 h-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-sm active:bg-emerald-800"
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
+
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => adjustQty(product.id, -1, avail)}
+                    className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center active:bg-slate-200"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-6 text-center text-sm font-extrabold text-slate-900">
+                    {qty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => adjustQty(product.id, 1, avail)}
+                    className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-sm active:bg-emerald-800"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           );
@@ -437,8 +475,31 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
 
         <input
           type="text"
+          required
           value={customerName}
-          onChange={(e) => setCustomerName(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setCustomerName(next);
+            if (lang === 'ta' && next.endsWith(' ')) {
+              void transliterateLastWordOnSpace(next).then((converted) => {
+                if (converted) {
+                  setCustomerName((curr) => (curr === next ? converted : curr));
+                }
+              });
+            }
+          }}
+          onBlur={() => {
+            if (lang !== 'ta' || !customerName.trim()) return;
+            const match = customerName.match(/^(.*?)([a-zA-Z]+)$/);
+            if (!match) return;
+            const [, prefix, word] = match;
+            const snapshot = customerName;
+            void transliterateWordToTamil(word).then((converted) => {
+              if (converted !== word) {
+                setCustomerName((curr) => (curr === snapshot ? `${prefix}${converted}` : curr));
+              }
+            });
+          }}
           placeholder={t.customerName}
           className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
         />
@@ -477,6 +538,14 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           {totals.count > 0 ? ` (${totals.count} · ₹${totals.rent.toFixed(0)})` : ''}
         </span>
         <ArrowRight className="w-5 h-5" />
+      </button>
+
+      <button
+        type="button"
+        onClick={handleReset}
+        className="w-full rounded-2xl border border-slate-300 bg-white py-3 text-sm font-bold text-slate-700 active:bg-slate-100"
+      >
+        {lang === 'ta' ? 'மீட்டமை' : 'Reset'}
       </button>
     </form>
   );

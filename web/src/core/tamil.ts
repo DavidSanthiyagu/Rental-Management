@@ -5,6 +5,7 @@ export const ta = {
   returnItem: 'திரும்ப பெறுதல்',
   pending: 'பாக்கி',
   todayMoney: 'இன்றைய பணம்',
+  orders: 'ஆர்டர்கள்',
 
   // Sync / connectivity
   online: 'இணையம் உள்ளது',
@@ -34,7 +35,8 @@ export const ta = {
   modeHourly: 'மணி',
   durationDays: 'எத்தனை நாட்கள்?',
   durationHours: 'எத்தனை மணி நேரம்?',
-  customerName: 'வாடிக்கையாளர் பெயர்',
+  customerName: 'வாடிக்கையாளர் பெயர் *',
+  customerNameRequired: 'வாடிக்கையாளர் பெயர் அவசியம்.',
   customerPhone: 'போன் எண்',
   customerPhoto: 'வாடிக்கையாளர் படம் (விருப்பம்)',
   depositTotal: 'டெபாசிட்',
@@ -46,7 +48,8 @@ export const ta = {
   summaryTitle: 'வாடகை சுருக்கம்',
   backEdit: 'மாற்று',
   optionalPayment: 'முன்பணம்',
-  optionalDeposit: 'டெபாசிட் சேர்க்க',
+  optionalDeposit: 'டெபாசிட்',
+  cancel: 'ரத்து செய்',
   submitRental: 'உறுதி செய்து சேமி',
   saveOffline: 'ஆஃப்லைனில் சேமி',
   savedSuccess: 'வாடகை சேமிக்கப்பட்டது!',

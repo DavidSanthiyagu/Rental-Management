@@ -1,22 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
-  BarChart3,
   Building2,
   Lightbulb,
   Package,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { useRentalStore } from '../core/rentalStore';
+import { calculateReturnAmount } from '../core/returnCalculator';
 import { getOwnerStrings } from './ownerI18n';
 
-type Period = 'daily' | 'weekly' | 'monthly';
+export type ReportPeriod = 'daily' | 'weekly' | 'monthly';
 type BreakdownView = 'branch' | 'staff' | 'item' | 'insights';
+type KpiDetailKey = 'rented' | 'returned' | 'earned' | 'pending' | null;
 
 const MS_PER_DAY = 24 * 3600_000;
 
-function periodStartMs(period: Period, now: Date): number {
+function periodStartMs(period: ReportPeriod, now: Date): number {
   if (period === 'daily') {
     return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   }
@@ -24,21 +26,37 @@ function periodStartMs(period: Period, now: Date): number {
   return now.getTime() - days * MS_PER_DAY;
 }
 
-export const OwnerReportsTab: React.FC = () => {
+interface Props {
+  period: ReportPeriod;
+  branchFilter: string;
+}
+
+export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
   const { lang } = useLanguage();
   const s = getOwnerStrings(lang).reports;
   const { branches, products, rentals, returns, payments, userPermissions } = useRentalStore();
 
-  const [period, setPeriod] = useState<Period>('monthly');
   const [view, setView] = useState<BreakdownView>('branch');
+  const [detailKey, setDetailKey] = useState<KpiDetailKey>(null);
+  const [staffFilter, setStaffFilter] = useState<string>('ALL');
+  const [itemFilter, setItemFilter] = useState<string>('ALL');
 
   const report = useMemo(() => {
     const now = new Date();
     const startMs = periodStartMs(period, now);
+    const inBranch = (bId: string) => branchFilter === 'ALL' || bId === branchFilter;
 
-    const pRentals = rentals.filter((r) => Date.parse(r.startAt) >= startMs);
-    const pReturns = returns.filter((r) => Date.parse(r.returnedAt) >= startMs);
-    const pPayments = payments.filter((p) => Date.parse(p.paidAt) >= startMs);
+    const pRentals = rentals.filter(
+      (r) => inBranch(r.branchId) && Date.parse(r.startAt) >= startMs
+    );
+    const rentalBranchById = new Map(rentals.map((r) => [r.id, r.branchId]));
+    const pReturns = returns.filter((r) => {
+      const bId = rentalBranchById.get(r.rentalId);
+      return (!bId || inBranch(bId)) && Date.parse(r.returnedAt) >= startMs;
+    });
+    const pPayments = payments.filter(
+      (p) => inBranch(p.branchId) && Date.parse(p.paidAt) >= startMs
+    );
 
     const cashIn = pPayments
       .filter((p) => p.direction === 'in' && p.method === 'cash')
@@ -51,13 +69,38 @@ export const OwnerReportsTab: React.FC = () => {
       .reduce((sum, p) => sum + p.amount, 0);
     const netEarned = cashIn + upiIn - refunds;
 
-    const pendingBalance = pRentals
+    // Live Pending to Return & Pending Due calculated from borrowed time (`startAt`) to NOW
+    const pendingRows = pRentals
       .filter((r) => r.status !== 'returned' && r.status !== 'cancelled')
-      .reduce(
-        (sum, r) =>
-          sum + Math.max(0, r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee - r.totalPaid),
-        0
-      );
+      .map((r) => {
+        const calc = calculateReturnAmount({
+          startAtIso: r.startAt,
+          returnNow: now,
+          items: r.items,
+          returnQtyByItemId: {},
+          overdueFee: r.totalOverdueFee,
+          damageFee: r.totalDamageFee,
+          alreadyPaid: r.totalPaid,
+        });
+        const remainingUnits = r.items.reduce(
+          (s, item) => s + Math.max(0, item.qtyRented - item.qtyReturned),
+          0
+        );
+        return {
+          rental: r,
+          due: calc.balanceDue,
+          autoRent: calc.autoRent,
+          elapsedDays: calc.elapsedDays,
+          elapsedHours: calc.elapsedHours,
+          remainingUnits,
+          isOverdue: Date.parse(r.expectedReturnAt) < now.getTime(),
+        };
+      })
+      .sort((a, b) => b.due - a.due);
+
+    const pendingBalance = pendingRows.reduce((sum, row) => sum + row.due, 0);
+    const pendingReturnOrders = pendingRows.length;
+    const pendingReturnUnits = pendingRows.reduce((sum, row) => sum + row.remainingUnits, 0);
 
     const overdueCount = pRentals.filter(
       (r) =>
@@ -179,7 +222,30 @@ export const OwnerReportsTab: React.FC = () => {
       }))
       .sort((a, b) => b.pct - a.pct)[0];
 
+    const activeRentalsAll = rentals.filter(
+      (r) => inBranch(r.branchId) && r.status !== 'returned' && r.status !== 'cancelled'
+    );
+    const activeCount = activeRentalsAll.length;
+    const totalAllocatedUnits = products
+      .filter((p) => p.isActive !== false)
+      .reduce((sum, p) => sum + p.preallocatedQty, 0);
+    const totalUsedUnits = products
+      .filter((p) => p.isActive !== false)
+      .reduce((sum, p) => sum + p.usedQty, 0);
+    const utilizationPct =
+      totalAllocatedUnits > 0 ? Math.round((totalUsedUnits / totalAllocatedUnits) * 100) : 0;
+
     return {
+      pRentals,
+      pReturns,
+      pPayments,
+      activeCount,
+      pendingReturnOrders,
+      pendingReturnUnits,
+      totalAllocatedUnits,
+      totalUsedUnits,
+      utilizationPct,
+      pendingRows,
       rentedCount: pRentals.length,
       returnedCount: pReturns.length,
       cashIn,
@@ -197,67 +263,308 @@ export const OwnerReportsTab: React.FC = () => {
       damagePct,
       topUtilized,
     };
-  }, [period, branches, products, rentals, returns, payments, userPermissions, lang]);
+  }, [period, branchFilter, branches, products, rentals, returns, payments, userPermissions, lang]);
 
   return (
     <div className="space-y-4">
-      {/* Header + Period Switcher */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-emerald-700" />
-          {s.title}
-        </h3>
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
-          {(['daily', 'weekly', 'monthly'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 rounded-lg ${
-                period === p ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600'
-              }`}
-            >
-              {s[p]}
-            </button>
-          ))}
+      {/* Zero-duplicate 6-card Owner KPI grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setDetailKey('earned')}
+          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-emerald-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+        >
+          <div className="text-[11px] font-medium text-slate-500">{s.earned}</div>
+          <div className="mt-1 text-xl font-extrabold text-emerald-700">
+            ₹{report.netEarned.toFixed(0)}
+          </div>
+          <div className="text-[10px] text-slate-500 truncate">
+            {s.cash} ₹{report.cashIn.toFixed(0)} · {s.upi} ₹{report.upiIn.toFixed(0)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDetailKey('pending')}
+          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-amber-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+        >
+          <div className="text-[11px] font-medium text-slate-500">{s.pendingBalance}</div>
+          <div className="mt-1 text-xl font-extrabold text-amber-700">
+            ₹{report.pendingBalance.toFixed(0)}
+          </div>
+          <div className="text-[10px] text-red-600 font-semibold">
+            {report.overdueCount} {s.overdue}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDetailKey('rented')}
+          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-slate-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+        >
+          <div className="text-[11px] font-medium text-slate-500">{s.rented}</div>
+          <div className="mt-1 text-xl font-extrabold text-slate-900">{report.rentedCount}</div>
+          <div className="text-[10px] text-slate-500">
+            {s.avgOrder}: ₹{report.avgOrder}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDetailKey('returned')}
+          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-blue-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+        >
+          <div className="text-[11px] font-medium text-slate-500">{s.returned}</div>
+          <div className="mt-1 text-xl font-extrabold text-blue-700">{report.returnedCount}</div>
+          <div className="text-[10px] text-slate-500">
+            {lang === 'ta' ? `நடப்பில்: ${report.activeCount}` : `Active out: ${report.activeCount}`}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDetailKey('pending')}
+          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-indigo-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+        >
+          <div className="text-[11px] font-medium text-slate-500">
+            {lang === 'ta' ? 'திரும்ப வர வேண்டியவை' : 'Pending to Return'}
+          </div>
+          <div className="mt-1 text-xl font-extrabold text-indigo-700">
+            {report.pendingReturnOrders}
+          </div>
+          <div className="text-[10px] text-slate-500">
+            {report.pendingReturnUnits} {s.itemsSold}
+          </div>
+        </button>
+
+        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
+          <div className="text-[11px] font-medium text-slate-500">
+            {lang === 'ta' ? 'கையிருப்பு பயன்பாடு' : 'Stock In Use'}
+          </div>
+          <div className="mt-1 text-xl font-extrabold text-teal-700">
+            {report.utilizationPct}%
+          </div>
+          <div className="text-[10px] text-slate-500">
+            {report.totalUsedUnits} / {report.totalAllocatedUnits} {s.itemsSold}
+          </div>
         </div>
       </div>
 
-      {/* Period KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs text-slate-500">{s.rented}</div>
-          <div className="mt-1 text-2xl font-extrabold text-slate-900">{report.rentedCount}</div>
-          <div className="text-[11px] text-slate-500">
-            {s.avgOrder}: ₹{report.avgOrder}
+      {/* KPI Drill-down Details Modal */}
+      {detailKey && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setDetailKey(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[82vh] flex flex-col rounded-2xl bg-white shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+              <div className="font-bold text-sm">
+                {detailKey === 'rented' && `${s.rented} (${report.rentedCount})`}
+                {detailKey === 'returned' && `${s.returned} (${report.returnedCount})`}
+                {detailKey === 'earned' && `${s.earned} (₹${report.netEarned.toFixed(0)})`}
+                {detailKey === 'pending' && `${s.pendingBalance} (₹${report.pendingBalance.toFixed(0)})`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailKey(null)}
+                className="rounded-lg p-1 hover:bg-white/20"
+                aria-label="Close details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-3 text-xs">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1 text-slate-700">
+                {detailKey === 'rented' && (
+                  <>
+                    <div className="font-bold text-slate-900">
+                      {lang === 'ta' ? 'இது என்ன?' : 'What is this?'}
+                    </div>
+                    <p>
+                      {lang === 'ta'
+                        ? 'தேர்ந்தெடுத்த காலத்தில் வழங்கப்பட்ட மொத்த வாடகை ஆர்டர்கள்.'
+                        : 'Total rental orders created in the selected period.'}
+                    </p>
+                    <p className="text-slate-500">
+                      {lang === 'ta'
+                        ? `ஏன் முக்கியம்: சராசரி ஆர்டர் மதிப்பு ₹${report.avgOrder}.`
+                        : `Why it matters: Shows demand trend. Average order value is ₹${report.avgOrder}.`}
+                    </p>
+                  </>
+                )}
+                {detailKey === 'returned' && (
+                  <>
+                    <div className="font-bold text-slate-900">
+                      {lang === 'ta' ? 'இது என்ன?' : 'What is this?'}
+                    </div>
+                    <p>
+                      {lang === 'ta'
+                        ? 'தேர்ந்தெடுத்த காலத்தில் பதிவு செய்யப்பட்ட திரும்பப் பெறுதல் (முழு / பாதி) நிகழ்வுகள்.'
+                        : 'All return events (full or partial) recorded during the selected period.'}
+                    </p>
+                    <p className="text-slate-500">
+                      {lang === 'ta'
+                        ? `ஏன் முக்கியம்: ${report.overdueCount} வாடகைகள் தாமதமாக உள்ளன.`
+                        : `Why it matters: Helps track stock turnover and spot delays (${report.overdueCount} overdue).`}
+                    </p>
+                  </>
+                )}
+                {detailKey === 'earned' && (
+                  <>
+                    <div className="font-bold text-slate-900">
+                      {lang === 'ta' ? 'இது என்ன?' : 'What is this?'}
+                    </div>
+                    <p>
+                      {lang === 'ta'
+                        ? `நிகர வருமானம் = ரொக்கம் (₹${report.cashIn.toFixed(0)}) + UPI (₹${report.upiIn.toFixed(0)}) − திரும்பக் கொடுத்த பணம் (₹${report.refunds.toFixed(0)}).`
+                        : `Net Earned = Cash (₹${report.cashIn.toFixed(0)}) + UPI (₹${report.upiIn.toFixed(0)}) − Refunds (₹${report.refunds.toFixed(0)}).`}
+                    </p>
+                    <p className="text-slate-500">
+                      {lang === 'ta'
+                        ? 'ஏன் முக்கியம்: உங்கள் கையில் உண்மையாக வந்த பண வரவைக் காட்டுகிறது.'
+                        : 'Why it matters: Actual cash/UPI collected (excludes unpaid credit).'}
+                    </p>
+                  </>
+                )}
+                {detailKey === 'pending' && (
+                  <>
+                    <div className="font-bold text-slate-900">
+                      {lang === 'ta' ? 'இது என்ன?' : 'What is this?'}
+                    </div>
+                    <p>
+                      {lang === 'ta'
+                        ? 'பாக்கி தொகை = வாடகை வாங்கிய நேரத்திலிருந்து இப்போது வரை கணக்கிட்ட வாடகை + தாமதம் + சேதம் − ஏற்கனவே செலுத்திய பணம்.'
+                        : 'Pending Due = live accrued rent (from borrowed time to now) + Overdue + Damage Fees − Already Paid.'}
+                    </p>
+                    <p className="text-slate-500">
+                      {lang === 'ta'
+                        ? 'ஏன் முக்கியம்: வாடிக்கையாளர்களிடம் இருந்து வசூலிக்க வேண்டிய பணம்.'
+                        : 'Why it matters: Revenue waiting to be collected when items return.'}
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {/* Record-level breakdown */}
+              {detailKey === 'rented' && (
+                <div className="space-y-2">
+                  {report.pRentals.length === 0 ? (
+                    <p className="text-slate-500">{s.noData}</p>
+                  ) : (
+                    report.pRentals.map((r) => (
+                      <div key={r.id} className="rounded-xl border border-slate-200 p-2.5 flex justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-slate-900">{r.customerName}</div>
+                          <div className="text-slate-500">
+                            {new Date(r.startAt).toLocaleString()} · {r.status}
+                          </div>
+                        </div>
+                        <div className="font-bold text-slate-900">₹{r.totalExpectedAmount.toFixed(0)}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {detailKey === 'returned' && (
+                <div className="space-y-2">
+                  {report.pReturns.length === 0 ? (
+                    <p className="text-slate-500">{s.noData}</p>
+                  ) : (
+                    report.pReturns.map((ret) => {
+                      const ord = rentals.find((x) => x.id === ret.rentalId);
+                      return (
+                        <div key={ret.id} className="rounded-xl border border-slate-200 p-2.5 flex justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {ord?.customerName ?? ret.rentalId}
+                            </div>
+                            <div className="text-slate-500">
+                              Qty: {ret.qtyReturned} · {s.damaged}: {ret.qtyDamaged} ·{' '}
+                              {new Date(ret.returnedAt).toLocaleString()}
+                            </div>
+                          </div>
+                          <div className="font-bold text-blue-700">
+                            Fees ₹{(ret.overdueFee + ret.damageFee).toFixed(0)}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {detailKey === 'earned' && (
+                <div className="space-y-2">
+                  {report.pPayments.length === 0 ? (
+                    <p className="text-slate-500">{s.noData}</p>
+                  ) : (
+                    report.pPayments.map((pay) => {
+                      const ord = rentals.find((x) => x.id === pay.rentalId);
+                      return (
+                        <div key={pay.id} className="rounded-xl border border-slate-200 p-2.5 flex justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900">
+                              {ord?.customerName ?? pay.rentalId} ({pay.method.toUpperCase()})
+                            </div>
+                            <div className="text-slate-500">
+                              {pay.direction === 'in' ? 'Received' : 'Refund'} ·{' '}
+                              {new Date(pay.paidAt).toLocaleString()}
+                            </div>
+                          </div>
+                          <div
+                            className={`font-bold ${
+                              pay.direction === 'in' ? 'text-emerald-700' : 'text-red-600'
+                            }`}
+                          >
+                            {pay.direction === 'in' ? '+' : '-'}₹{pay.amount.toFixed(0)}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {detailKey === 'pending' && (
+                <div className="space-y-2">
+                  {report.pendingRows.length === 0 ? (
+                    <p className="text-slate-500">{s.noData}</p>
+                  ) : (
+                    report.pendingRows.map(({ rental: r, due, autoRent, elapsedDays, elapsedHours, remainingUnits, isOverdue }) => (
+                      <div
+                        key={r.id}
+                        className={`rounded-xl border p-2.5 flex justify-between gap-2 ${
+                          isOverdue ? 'border-red-200 bg-red-50' : 'border-slate-200'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">
+                            {r.customerName}
+                            {isOverdue && (
+                              <span className="ml-1.5 text-[10px] font-bold text-red-700 uppercase">
+                                {s.overdue}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-slate-500">
+                            {remainingUnits} {s.itemsSold} · {elapsedDays}d / {elapsedHours}h · Rent ₹{autoRent} · Paid ₹{r.totalPaid.toFixed(0)}
+                          </div>
+                        </div>
+                        <div className="font-extrabold text-amber-800">₹{due.toFixed(0)}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs text-slate-500">{s.returned}</div>
-          <div className="mt-1 text-2xl font-extrabold text-blue-700">{report.returnedCount}</div>
-          <div className="text-[11px] text-red-600 font-semibold">
-            {report.overdueCount} {s.overdue}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs text-slate-500">{s.earned}</div>
-          <div className="mt-1 text-2xl font-extrabold text-emerald-700">
-            ₹{report.netEarned.toFixed(0)}
-          </div>
-          <div className="text-[11px] text-slate-500">
-            {s.cash} ₹{report.cashIn.toFixed(0)} · {s.upi} ₹{report.upiIn.toFixed(0)}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
-          <div className="text-xs text-slate-500">{s.pendingBalance}</div>
-          <div className="mt-1 text-2xl font-extrabold text-amber-700">
-            ₹{report.pendingBalance.toFixed(0)}
-          </div>
-          <div className="text-[11px] text-slate-500">
-            {s.refunds}: ₹{report.refunds.toFixed(0)}
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Breakdown View Switcher */}
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -285,86 +592,407 @@ export const OwnerReportsTab: React.FC = () => {
         ))}
       </div>
 
-      {/* Branch-wise */}
+      {/* Branch-wise (Excel-like table) */}
       {view === 'branch' && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-          {report.branchRows.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+          <div className="text-xs font-bold text-slate-700">
+            {s.viewBranch} ({report.pRentals.length})
+          </div>
+
+          {report.pRentals.length === 0 ? (
             <p className="text-xs text-slate-500">{s.noData}</p>
           ) : (
-            report.branchRows.map((row) => (
-              <div
-                key={row.id}
-                className="rounded-xl border border-slate-200 p-3 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-sm text-slate-900">{row.name}</div>
-                  <div className="text-slate-500">
-                    {s.rented}: {row.rented} · {s.returned}: {row.returned} · {s.overdue}:{' '}
-                    <span className={row.overdue > 0 ? 'text-red-600 font-bold' : ''}>
-                      {row.overdue}
-                    </span>
-                  </div>
-                </div>
-                <div className="font-extrabold text-sm text-emerald-700">
-                  ₹{row.earned.toFixed(0)}
-                </div>
-              </div>
-            ))
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[680px] border-collapse text-xs text-left">
+                <thead className="bg-slate-100 text-slate-700 uppercase tracking-wide text-[11px]">
+                  <tr>
+                    <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                      {lang === 'ta' ? 'கிளை பெயர்' : 'Branch Name'}
+                    </th>
+                    <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                      {lang === 'ta' ? 'பொருள்' : 'Item'}
+                    </th>
+                    <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                      {lang === 'ta' ? 'வாடிக்கையாளர்' : 'Customer Name'}
+                    </th>
+                    <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                      {lang === 'ta' ? 'தேதி / நேரம்' : 'Date Time'}
+                    </th>
+                    <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                      {lang === 'ta' ? 'நிலை' : 'Status'}
+                    </th>
+                    <th className="border-b border-slate-200 px-3 py-2 font-bold text-right">
+                      {lang === 'ta' ? 'தொகை' : 'Amount'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {report.pRentals
+                    .filter((r) => branchFilter === 'ALL' || r.branchId === branchFilter)
+                    .map((r, idx) => {
+                      const branchName =
+                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const itemsLabel = r.items
+                        .map((item) => {
+                          const meta = products.find((p) => p.id === item.productId);
+                          const name =
+                            lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
+                          return `${name} × ${item.qtyRented}`;
+                        })
+                        .join(', ');
+                      const isOverdue =
+                        r.status !== 'returned' &&
+                        r.status !== 'cancelled' &&
+                        Date.parse(r.expectedReturnAt) < Date.now();
+                      const displayStatus = isOverdue ? 'overdue' : r.status;
+                      const amount =
+                        r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee;
+
+                      return (
+                        <tr
+                          key={r.id}
+                          className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}
+                        >
+                          <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900 whitespace-nowrap">
+                            {branchName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-700">
+                            {itemsLabel || '—'}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                            {r.customerName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-600 whitespace-nowrap">
+                            {new Date(r.startAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                displayStatus === 'overdue'
+                                  ? 'bg-red-100 text-red-700'
+                                  : displayStatus === 'returned'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : displayStatus === 'partial_return'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 font-bold text-slate-900 text-right whitespace-nowrap">
+                            ₹{amount.toFixed(0)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+                <tfoot className="bg-slate-100 font-extrabold text-slate-900 border-t border-slate-300">
+                  <tr>
+                    <td colSpan={5} className="px-3 py-2 text-right">
+                      {lang === 'ta' ? 'மொத்தம்' : 'Total'}
+                    </td>
+                    <td className="px-3 py-2 text-right text-emerald-800 whitespace-nowrap">
+                      ₹
+                      {report.pRentals
+                        .filter((r) => branchFilter === 'ALL' || r.branchId === branchFilter)
+                        .reduce(
+                          (sum, r) =>
+                            sum + r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee,
+                          0
+                        )
+                        .toFixed(0)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           )}
         </div>
       )}
 
-      {/* Staff-wise */}
-      {view === 'staff' && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-          {report.staffRows.length === 0 ? (
-            <p className="text-xs text-slate-500">{s.noData}</p>
-          ) : (
-            report.staffRows.map((row) => (
-              <div
-                key={row.id}
-                className="rounded-xl border border-slate-200 p-3 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-sm text-slate-900">{row.name}</div>
-                  <div className="text-slate-500">
-                    {s.rented}: {row.rented} · {s.returned}: {row.returned}
-                  </div>
-                </div>
-                <div className="font-extrabold text-sm text-emerald-700">
-                  ₹{row.earned.toFixed(0)}
-                </div>
+      {/* Staff-wise (Excel-like table) */}
+      {view === 'staff' && (() => {
+        const filtered = report.pRentals.filter(
+          (r) => staffFilter === 'ALL' || r.staffId === staffFilter
+        );
+        const totalAmt = filtered.reduce(
+          (sum, r) => sum + r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee,
+          0
+        );
+        return (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-700">
+                {s.viewStaff} ({filtered.length})
               </div>
-            ))
-          )}
-        </div>
-      )}
+              <select
+                value={staffFilter}
+                onChange={(e) => setStaffFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+              >
+                <option value="ALL">{lang === 'ta' ? 'அனைத்து பணியாளர்கள்' : 'All Staff'}</option>
+                {userPermissions.map((u) => (
+                  <option key={u.userId} value={u.userId}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-      {/* Item-wise */}
-      {view === 'item' && (
-        <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
-          {report.itemRows.length === 0 ? (
-            <p className="text-xs text-slate-500">{s.noData}</p>
-          ) : (
-            report.itemRows.map((row) => (
-              <div
-                key={row.id}
-                className="rounded-xl border border-slate-200 p-3 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-sm text-slate-900">{row.name}</div>
-                  <div className="text-slate-500">
-                    {s.returned}: {row.returnedQty} · {s.damaged}: {row.damagedQty}
-                  </div>
-                </div>
-                <div className="font-extrabold text-sm text-slate-900">
-                  {row.rentedQty} {s.itemsSold}
-                </div>
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-500">{s.noData}</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[740px] border-collapse text-xs text-left">
+                  <thead className="bg-slate-100 text-slate-700 uppercase tracking-wide text-[11px]">
+                    <tr>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'பணியாளர்' : 'Staff Name'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'கிளை' : 'Branch'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'பொருள்' : 'Item'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'வாடிக்கையாளர்' : 'Customer Name'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'தேதி / நேரம்' : 'Date Time'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'நிலை' : 'Status'}
+                      </th>
+                      <th className="border-b border-slate-200 px-3 py-2 font-bold text-right">
+                        {lang === 'ta' ? 'தொகை' : 'Amount'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filtered.map((r, idx) => {
+                      const staffName =
+                        userPermissions.find((u) => u.userId === r.staffId)?.name ?? r.staffId;
+                      const branchName =
+                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const itemsLabel = r.items
+                        .map((item) => {
+                          const meta = products.find((p) => p.id === item.productId);
+                          const name =
+                            lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
+                          return `${name} × ${item.qtyRented}`;
+                        })
+                        .join(', ');
+                      const isOverdue =
+                        r.status !== 'returned' &&
+                        r.status !== 'cancelled' &&
+                        Date.parse(r.expectedReturnAt) < Date.now();
+                      const displayStatus = isOverdue ? 'overdue' : r.status;
+                      const amount =
+                        r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee;
+
+                      return (
+                        <tr key={r.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
+                          <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900 whitespace-nowrap">
+                            {staffName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-700 whitespace-nowrap">
+                            {branchName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-700">
+                            {itemsLabel || '—'}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                            {r.customerName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-600 whitespace-nowrap">
+                            {new Date(r.startAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                displayStatus === 'overdue'
+                                  ? 'bg-red-100 text-red-700'
+                                  : displayStatus === 'returned'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : displayStatus === 'partial_return'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 font-bold text-slate-900 text-right whitespace-nowrap">
+                            ₹{amount.toFixed(0)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-slate-100 font-extrabold text-slate-900 border-t border-slate-300">
+                    <tr>
+                      <td colSpan={6} className="px-3 py-2 text-right">
+                        {lang === 'ta' ? 'மொத்தம்' : 'Total'}
+                      </td>
+                      <td className="px-3 py-2 text-right text-emerald-800 whitespace-nowrap">
+                        ₹{totalAmt.toFixed(0)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
-            ))
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Item-wise (Excel-like table) */}
+      {view === 'item' && (() => {
+        const flatRows = report.pRentals.flatMap((r) =>
+          r.items
+            .filter((item) => itemFilter === 'ALL' || item.productId === itemFilter)
+            .map((item) => ({ rental: r, item }))
+        );
+        const totalQty = flatRows.reduce((sum, x) => sum + x.item.qtyRented, 0);
+        const totalReturned = flatRows.reduce((sum, x) => sum + x.item.qtyReturned, 0);
+        const totalDamaged = flatRows.reduce((sum, x) => sum + x.item.qtyDamaged, 0);
+
+        return (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-700">
+                {s.viewItem} ({flatRows.length})
+              </div>
+              <select
+                value={itemFilter}
+                onChange={(e) => setItemFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+              >
+                <option value="ALL">{lang === 'ta' ? 'அனைத்து பொருட்கள்' : 'All Items'}</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {lang === 'ta' ? p.nameTa : p.nameEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {flatRows.length === 0 ? (
+              <p className="text-xs text-slate-500">{s.noData}</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[780px] border-collapse text-xs text-left">
+                  <thead className="bg-slate-100 text-slate-700 uppercase tracking-wide text-[11px]">
+                    <tr>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'பொருள்' : 'Item'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'கிளை' : 'Branch'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'வாடிக்கையாளர்' : 'Customer Name'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold text-right">
+                        {lang === 'ta' ? 'வாடகை' : 'Rented'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold text-right">
+                        {lang === 'ta' ? 'திரும்பியது' : 'Returned'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold text-right">
+                        {lang === 'ta' ? 'சேதம்' : 'Damaged'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'தேதி / நேரம்' : 'Date Time'}
+                      </th>
+                      <th className="border-b border-r border-slate-200 px-3 py-2 font-bold">
+                        {lang === 'ta' ? 'நிலை' : 'Status'}
+                      </th>
+                      <th className="border-b border-slate-200 px-3 py-2 font-bold text-right">
+                        {lang === 'ta' ? 'விகிதம்' : 'Rate'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {flatRows.map(({ rental: r, item }, idx) => {
+                      const meta = products.find((p) => p.id === item.productId);
+                      const itemName =
+                        lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
+                      const branchName =
+                        branches.find((b) => b.id === r.branchId)?.name ?? r.branchId;
+                      const isOverdue =
+                        r.status !== 'returned' &&
+                        r.status !== 'cancelled' &&
+                        Date.parse(r.expectedReturnAt) < Date.now();
+                      const displayStatus = isOverdue ? 'overdue' : r.status;
+
+                      return (
+                        <tr
+                          key={`${r.id}_${item.id}`}
+                          className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}
+                        >
+                          <td className="border-r border-slate-200 px-3 py-2 font-semibold text-slate-900 whitespace-nowrap">
+                            {itemName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-700 whitespace-nowrap">
+                            {branchName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                            {r.customerName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right font-bold text-slate-900">
+                            {item.qtyRented}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-blue-700">
+                            {item.qtyReturned}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-red-600">
+                            {item.qtyDamaged}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 text-slate-600 whitespace-nowrap">
+                            {new Date(r.startAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                displayStatus === 'overdue'
+                                  ? 'bg-red-100 text-red-700'
+                                  : displayStatus === 'returned'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : displayStatus === 'partial_return'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold text-slate-800 whitespace-nowrap">
+                            ₹{item.snapshot.unitRate}/{item.snapshot.mode === 'hourly' ? 'hr' : 'd'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-slate-100 font-extrabold text-slate-900 border-t border-slate-300">
+                    <tr>
+                      <td colSpan={3} className="px-3 py-2 text-right">
+                        {lang === 'ta' ? 'மொத்தம்' : 'Total'}
+                      </td>
+                      <td className="px-3 py-2 text-right">{totalQty}</td>
+                      <td className="px-3 py-2 text-right text-blue-700">{totalReturned}</td>
+                      <td className="px-3 py-2 text-right text-red-600">{totalDamaged}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Business Insights */}
       {view === 'insights' && (

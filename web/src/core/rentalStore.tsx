@@ -886,6 +886,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
           }
 
           let outstandingAfter = 0;
+          let feesRecordedOnReturn = false;
 
           for (const item of items) {
             const retQty = input.returnQtyByItemId[item.id] ?? 0;
@@ -934,6 +935,12 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 });
               }
 
+              // Attach order-level fees/refund only once to avoid double-counting in reports
+              const rowOverdue = feesRecordedOnReturn ? 0 : input.overdueFee;
+              const rowDamage = feesRecordedOnReturn ? 0 : input.damageFee;
+              const rowRefund = feesRecordedOnReturn ? 0 : input.refundNow;
+              feesRecordedOnReturn = true;
+
               const retOpId = uuid();
               const returnRec: RentalReturnRecord = {
                 id: uuid(),
@@ -944,9 +951,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 qtyDamaged: dmgQty,
                 damageNote: input.damageNote,
                 damagePhotoBlobId,
-                overdueFee: input.overdueFee,
-                damageFee: input.damageFee,
-                refundAmount: input.refundNow,
+                overdueFee: rowOverdue,
+                damageFee: rowDamage,
+                refundAmount: rowRefund,
                 returnedAt: nowIso,
                 staffId: DEMO_STAFF_ID,
                 deviceId: DEMO_DEVICE_ID,

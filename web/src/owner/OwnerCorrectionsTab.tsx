@@ -43,6 +43,19 @@ export const OwnerCorrectionsTab: React.FC = () => {
     }
   };
 
+  const fieldLabels: Record<'totalExpectedAmount' | 'totalDeposit' | 'status', string> =
+    lang === 'ta'
+      ? {
+          totalExpectedAmount: 'வாடகை தொகை (₹)',
+          totalDeposit: 'டெபாசிட் (₹)',
+          status: 'நிலை',
+        }
+      : {
+          totalExpectedAmount: 'Rent Amount (₹)',
+          totalDeposit: 'Deposit (₹)',
+          status: 'Order Status',
+        };
+
   return (
     <div className="space-y-4">
       <form
@@ -63,7 +76,7 @@ export const OwnerCorrectionsTab: React.FC = () => {
           >
             {rentals.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.customerName} ({r.id}) — ₹{r.totalExpectedAmount}
+                {r.customerName} — ₹{r.totalExpectedAmount} ({new Date(r.startAt).toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN')})
               </option>
             ))}
           </select>
@@ -75,9 +88,9 @@ export const OwnerCorrectionsTab: React.FC = () => {
             }
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="totalExpectedAmount">totalExpectedAmount</option>
-            <option value="totalDeposit">totalDeposit</option>
-            <option value="status">status</option>
+            <option value="totalExpectedAmount">{fieldLabels.totalExpectedAmount}</option>
+            <option value="totalDeposit">{fieldLabels.totalDeposit}</option>
+            <option value="status">{fieldLabels.status}</option>
           </select>
         </div>
 
@@ -87,12 +100,12 @@ export const OwnerCorrectionsTab: React.FC = () => {
             onChange={(e) => setNewValue(e.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
           >
-            <option value="">Select new status...</option>
-            <option value="active">active</option>
-            <option value="partial_return">partial_return</option>
-            <option value="returned">returned</option>
-            <option value="overdue">overdue</option>
-            <option value="cancelled">cancelled</option>
+            <option value="">{lang === 'ta' ? 'புதிய நிலை தேர்வு...' : 'Select new status...'}</option>
+            <option value="active">{lang === 'ta' ? 'நடப்பில்' : 'Active'}</option>
+            <option value="partial_return">{lang === 'ta' ? 'பாதி திரும்பியது' : 'Partial Return'}</option>
+            <option value="returned">{lang === 'ta' ? 'திரும்பியது' : 'Returned'}</option>
+            <option value="overdue">{lang === 'ta' ? 'தாமதம்' : 'Overdue'}</option>
+            <option value="cancelled">{lang === 'ta' ? 'ரத்து' : 'Cancelled'}</option>
           </select>
         ) : (
           <input
@@ -100,7 +113,11 @@ export const OwnerCorrectionsTab: React.FC = () => {
             min="0"
             value={newValue}
             onChange={(e) => setNewValue(e.target.value)}
-            placeholder={`New ${fieldChanged} value`}
+            placeholder={
+              lang === 'ta'
+                ? `புதிய ${fieldLabels[fieldChanged]}`
+                : `New ${fieldLabels[fieldChanged]}`
+            }
             className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         )}
@@ -137,28 +154,33 @@ export const OwnerCorrectionsTab: React.FC = () => {
           <p className="text-xs text-slate-500">{s.emptyLedger}</p>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto">
-            {orderAdjustments.map((adj) => (
-              <div
-                key={adj.id}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between font-bold text-slate-900">
-                  <span>
-                    {adj.rentalId} · {adj.fieldChanged}
-                  </span>
-                  <span className="text-slate-400 font-normal">
-                    {new Date(adj.createdAt).toLocaleString()}
-                  </span>
+            {orderAdjustments.map((adj) => {
+              const rnt = rentals.find((r) => r.id === adj.rentalId);
+              const friendlyField =
+                fieldLabels[adj.fieldChanged as keyof typeof fieldLabels] ?? adj.fieldChanged;
+              return (
+                <div
+                  key={adj.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between font-bold text-slate-900">
+                    <span>
+                      {rnt?.customerName ?? adj.rentalId} · {friendlyField}
+                    </span>
+                    <span className="text-slate-400 font-normal">
+                      {new Date(adj.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="text-slate-700">
+                    <span className="line-through text-red-600">{adj.oldValueJson}</span> →{' '}
+                    <span className="font-bold text-emerald-700">{adj.newValueJson}</span>
+                  </div>
+                  <div className="text-slate-600">
+                    {s.reason}: <em>{adj.reason}</em> · {s.operator}: {adj.operatorId}
+                  </div>
                 </div>
-                <div className="text-slate-700">
-                  <span className="line-through text-red-600">{adj.oldValueJson}</span> →{' '}
-                  <span className="font-bold text-emerald-700">{adj.newValueJson}</span>
-                </div>
-                <div className="text-slate-600">
-                  {s.reason}: <em>{adj.reason}</em> · {s.operator}: {adj.operatorId}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
