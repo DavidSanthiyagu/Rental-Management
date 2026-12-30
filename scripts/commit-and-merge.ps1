@@ -1,29 +1,18 @@
 param(
+    [Parameter(Mandatory = $false)]
+    [string]$CommitMessage,
     [string]$TargetBranch = "Master"
 )
 
 $ErrorActionPreference = "Stop"
 
-# Locate GitExtensions executable
-$gitExCmd = Get-Command "GitExtensions.exe" -ErrorAction SilentlyContinue
-if ($gitExCmd) {
-    $gitEx = $gitExCmd.Source
-} else {
-    $candidates = @(
-        "C:\Program Files\GitExtensions\GitExtensions.exe",
-        "C:\Program Files (x86)\GitExtensions\GitExtensions.exe"
-    )
-    $gitEx = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-}
-
-if (-not $gitEx) {
-    throw "GitExtensions.exe not found. Please install GitExtensions or add it to PATH."
-}
-
-function Invoke-GitEx {
-    param([string[]]$Arguments)
-    Write-Host "> GitExtensions $($Arguments -join ' ')" -ForegroundColor Cyan
-    Start-Process -FilePath $gitEx -ArgumentList $Arguments -Wait
+function Invoke-Git {
+    param([string[]]$GitArgs)
+    Write-Host "> git $($GitArgs -join ' ')" -ForegroundColor Cyan
+    & git @GitArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "git command failed with exit code $LASTEXITCODE"
+    }
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -42,29 +31,35 @@ try {
 
     Write-Host "Detected current branch: '$sourceBranch' -> target: '$TargetBranch'" -ForegroundColor Green
 
-    # 1. Commit changes on current branch via GitExtensions UI
-    Invoke-GitEx @("commit")
+    # Stage all changes
+    Invoke-Git @("add", "-A")
+    Invoke-Git @("status", "--short")
 
-    # 2. Push current branch via GitExtensions UI
-    Invoke-GitEx @("push")
+    # Commit only if there are staged changes
+    & git diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) {
+        if ([string]::IsNullOrWhiteSpace($CommitMessage)) {
+            $CommitMessage = Read-Host "Enter commit message"
+        }
+        if ([string]::IsNullOrWhiteSpace($CommitMessage)) {
+            throw "Commit message cannot be empty."
+        }
+        Invoke-Git @("commit", "-m", $CommitMessage)
+    } else {
+        Write-Host "No staged changes to commit." -ForegroundColor Yellow
+    }
 
-    # 3. Checkout target branch via GitExtensions UI
-    Invoke-GitEx @("checkout", $TargetBranch)
+    # Push current branch
+    Invoke-Git @("push", "-u", "origin", $sourceBranch)
 
-    # 4. Pull latest target branch via GitExtensions UI
-    Invoke-GitEx @("pull")
+    # Checkout target branch, pull latest, merge, and push
+    Invoke-Git @("checkout", $TargetBranch)
+    Invoke-Git @("pull", "origin", $TargetBranch)
+    Invoke-Git @("merge", $sourceBranch)
+    Invoke-Git @("push", "origin", $TargetBranch)
 
-    # 5. Merge original branch into target branch via GitExtensions UI
-    Invoke-GitEx @("merge", $sourceBranch)
-
-    # 6. Push target branch via GitExtensions UI
-    Invoke-GitEx @("push")
-
-    # 7. Switch back to the original branch via GitExtensions UI
-    Invoke-GitEx @("checkout", $sourceBranch)
-
-    # 8. Open GitExtensions browse view to inspect final history
-    Start-Process -FilePath $gitEx -ArgumentList @("browse")
+    # Switch back to original branch
+    Invoke-Git @("checkout", $sourceBranch)
 
     Write-Host "`nDone! '$sourceBranch' merged into '$TargetBranch', and switched back to '$sourceBranch'." -ForegroundColor Green
 }
