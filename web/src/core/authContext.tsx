@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useState } from 'react';
-import { getApiBaseUrl, loginWithPin, setApiToken } from './apiClient';
+import {
+  getApiBaseUrl,
+  loginWithPin,
+  setApiToken,
+  type UserPermissionsSummary,
+} from './apiClient';
 import type { UserRole } from './types';
 
 export interface LoggedInUser {
@@ -10,6 +15,7 @@ export interface LoggedInUser {
   role: UserRole;
   name: string;
   preferredLang: 'ta' | 'en';
+  permissions?: UserPermissionsSummary;
 }
 
 const USER_STORAGE_KEY = 'rental_pwa_user';

@@ -34,6 +34,26 @@ export interface SyncPushResponse {
   results: SyncPushResultItem[];
 }
 
+export interface TenantNotice {
+  message: string;
+  sentAt: string;
+}
+
+export interface TenantPaymentQr {
+  active: boolean;
+  amount: number;
+  upiId?: string;
+  qrImageUrl?: string;
+  message?: string;
+  sentAt: string;
+}
+
+export interface TenantControlState {
+  status: string;
+  notice: TenantNotice | null;
+  paymentQr: TenantPaymentQr | null;
+}
+
 export interface SyncPullResponse {
   serverTime: string;
   serverSeq: number;
@@ -43,6 +63,7 @@ export interface SyncPullResponse {
   payments?: Array<Record<string, unknown>>;
   products: Array<Record<string, unknown>>;
   openConflicts: Array<Record<string, unknown>>;
+  tenantControl?: TenantControlState;
 }
 
 export interface EntitlementApiResponse {
@@ -69,6 +90,13 @@ async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface UserPermissionsSummary {
+  canGiveRent: boolean;
+  canReturn: boolean;
+  canCorrectOrder: boolean;
+  maxCorrectionAmount: number;
+}
+
 export interface LoginApiResponse {
   token: string;
   user: {
@@ -79,6 +107,7 @@ export interface LoginApiResponse {
     role: 'platform_admin' | 'owner' | 'staff';
     name: string;
     preferredLang: 'ta' | 'en';
+    permissions?: UserPermissionsSummary;
   };
 }
 
@@ -214,16 +243,53 @@ export interface AdminBusinessApiItem {
   id: string;
   name: string;
   status: string;
+  created_at?: string;
   branch_count: number;
   device_count: number;
   active_users?: number;
   last_sync_at: string | null;
   plan_id?: string | null;
   plan_name?: string | null;
+  billing_cycle?: string | null;
   subscription_status?: string | null;
   is_complimentary?: boolean | null;
   is_lifetime?: boolean | null;
   valid_until?: string | null;
+  entitlements_override_json?: {
+    __notice?: TenantNotice;
+    __paymentQr?: TenantPaymentQr;
+  } | null;
+}
+
+export type AdminBusinessControlPayload =
+  | { kind: 'renewal_notice'; message: string }
+  | { kind: 'clear_notice' }
+  | {
+      kind: 'payment_qr';
+      amount: number;
+      upiId?: string;
+      qrImageUrl?: string;
+      message?: string;
+    }
+  | { kind: 'clear_payment_qr' };
+
+export async function sendAdminBusinessControl(
+  baseUrl: string,
+  token: string,
+  businessId: string,
+  payload: AdminBusinessControlPayload
+): Promise<{ notice: TenantNotice | null; paymentQr: TenantPaymentQr | null }> {
+  return fetchJson<{ ok: boolean; notice: TenantNotice | null; paymentQr: TenantPaymentQr | null }>(
+    `${baseUrl}/admin/businesses/${encodeURIComponent(businessId)}/control`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export interface CreateAdminBusinessPayload {

@@ -365,6 +365,20 @@ export async function syncRoutes(app: FastifyInstance) {
       const conflictsRes = await client.query(
         `SELECT * FROM sync_conflicts WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`
       );
+      const subRes = await client.query<{
+        biz_status: string;
+        sub_status: string | null;
+        entitlements_override_json: Record<string, unknown> | null;
+      }>(
+        `SELECT b.status AS biz_status, bs.status AS sub_status, bs.entitlements_override_json
+         FROM businesses b
+         LEFT JOIN business_subscriptions bs ON bs.business_id = b.id
+         WHERE b.id = $1
+         LIMIT 1`,
+        [businessId]
+      );
+      const subRow = subRes.rows[0];
+      const overrideMeta = subRow?.entitlements_override_json ?? {};
       const maxSeq = rentalsRes.rows.reduce(
         (max: number, row: { server_seq?: string | number }) =>
           Math.max(max, Number(row.server_seq ?? 0)),
@@ -380,6 +394,14 @@ export async function syncRoutes(app: FastifyInstance) {
         payments: paymentsRes.rows,
         products: productsRes.rows,
         openConflicts: conflictsRes.rows,
+        tenantControl: {
+          status:
+            subRow?.biz_status === 'suspended' || subRow?.sub_status === 'suspended'
+              ? 'suspended'
+              : subRow?.sub_status ?? 'active',
+          notice: (overrideMeta.__notice as Record<string, unknown> | undefined) ?? null,
+          paymentQr: (overrideMeta.__paymentQr as Record<string, unknown> | undefined) ?? null,
+        },
       };
     });
 

@@ -26,8 +26,14 @@ export async function authRoutes(app: FastifyInstance) {
       pin_hash: string;
       preferred_lang: string;
       status: string;
+      can_give_rent: boolean | null;
+      can_return: boolean | null;
+      can_correct_order: boolean | null;
+      max_correction_amount: string | null;
     }>(
-      `SELECT u.id, u.business_id, b.name AS business_name, up.branch_id, u.role, u.name, u.pin_hash, u.preferred_lang, u.status
+      `SELECT u.id, u.business_id, b.name AS business_name, up.branch_id,
+              u.role, u.name, u.pin_hash, u.preferred_lang, u.status,
+              up.can_give_rent, up.can_return, up.can_correct_order, up.max_correction_amount
        FROM users u
        LEFT JOIN businesses b ON b.id = u.business_id
        LEFT JOIN user_permissions up ON up.user_id = u.id
@@ -58,6 +64,12 @@ export async function authRoutes(app: FastifyInstance) {
         role: user.role,
         name: user.name,
         preferredLang: user.preferred_lang,
+        permissions: {
+          canGiveRent: user.can_give_rent ?? true,
+          canReturn: user.can_return ?? true,
+          canCorrectOrder: user.can_correct_order ?? user.role === 'owner',
+          maxCorrectionAmount: Number(user.max_correction_amount ?? 0),
+        },
       },
     };
   });

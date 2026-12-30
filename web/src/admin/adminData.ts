@@ -36,6 +36,17 @@ export interface AdminBusiness {
   lastSyncAt: string;
   syncFailures: number;
   appVersion: string;
+  createdAt?: string;
+  billingCycle?: string;
+  notice?: { message: string; sentAt: string } | null;
+  paymentQr?: {
+    active: boolean;
+    amount: number;
+    upiId?: string;
+    qrImageUrl?: string;
+    message?: string;
+    sentAt: string;
+  } | null;
 }
 
 export interface AdminPromotion {

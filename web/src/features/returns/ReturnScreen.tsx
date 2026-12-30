@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Camera, CheckCircle2, Clock, Minus, Plus } from 'lucide-react';
+import { useAuth } from '../../core/authContext';
 import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
 import { calculateReturnAmount } from '../../core/returnCalculator';
@@ -11,8 +12,17 @@ interface Props {
 }
 
 export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
+  const { user } = useAuth();
   const { t, lang } = useLanguage();
-  const { pendingRentals, products, processReturn } = useRentalStore();
+  const { pendingRentals: allPendingRentals, products, processReturn } = useRentalStore();
+  const pendingRentals = useMemo(
+    () =>
+      user?.role === 'staff' && user.branchId
+        ? allPendingRentals.filter((r) => r.branchId === user.branchId)
+        : allPendingRentals,
+    [allPendingRentals, user]
+  );
+  const canReturn = user?.role !== 'staff' || user.permissions?.canReturn !== false;
   const [selectedId, setSelectedId] = useState<string>(
     initialRentalId || pendingRentals[0]?.id || ''
   );
@@ -81,6 +91,18 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
       setCollectedNow(String(autoCalc.balanceDue));
     }
   }, [autoCalc.balanceDue, manuallyEditedCollect, activeRental]);
+
+  if (!canReturn) {
+    return (
+      <div className="p-6 text-center space-y-2">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm font-bold text-amber-900">
+          {lang === 'ta'
+            ? 'திரும்பப் பெறுவதற்கான அனுமதி உங்களுக்கு இல்லை. உரிமையாளரைத் தொடர்பு கொள்ளவும்.'
+            : 'You do not have permission to process returns. Please contact the owner.'}
+        </div>
+      </div>
+    );
+  }
 
   if (!activeRental) {
     return (
