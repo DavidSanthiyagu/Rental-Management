@@ -2,12 +2,18 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { db, requestPersistentStorage } from './db';
 import { useAuth } from './authContext';
 import {
+  deleteOwnerProduct,
   fetchPublicKeyJwk,
   fetchServerEntitlement,
   getApiBaseUrl,
   getApiToken,
+  listOwnerBranches,
+  listOwnerProducts,
   pullSyncChanges,
   pushSyncBatch,
+  toggleOwnerBranchActive,
+  upsertOwnerBranch,
+  upsertOwnerProduct,
 } from './apiClient';
 import { verifyEntitlementToken } from './cryptoVerifier';
 import { evaluateEntitlement } from './entitlementGuard';
@@ -663,7 +669,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const storedBiz = (await db.syncMetadata.get('current_business_id'))?.value;
 
       if (isRealTenant) {
-        // Switching to a newly onboarded / real business: wipe any prior demo/other-tenant data.
+        // Only wipe IndexedDB when switching from a DIFFERENT tenant (never on same-tenant re-login).
         if (storedBiz !== activeBusinessId) {
           await clearAllOperationalTables();
           await db.syncMetadata.put({ key: 'current_business_id', value: activeBusinessId });
@@ -677,8 +683,30 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
             isActive: true,
           });
         }
+
+        // Pull all branches & products from Neon PostgreSQL so they persist across logout/login & phones.
+        const baseUrl = getApiBaseUrl();
+        const token = getApiToken();
+        if (baseUrl && token) {
+          try {
+            const [remoteBranches, remoteProducts] = await Promise.all([
+              listOwnerBranches(baseUrl, token),
+              listOwnerProducts(baseUrl, token),
+            ]);
+            if (remoteBranches.length > 0) {
+              await db.branches.bulkPut(remoteBranches);
+            }
+            if (remoteProducts.length > 0) {
+              await db.products.bulkPut(remoteProducts);
+            }
+          } catch {
+            // Offline — keep locally cached branches & products.
+          }
+        }
+      } else if (!user && getApiBaseUrl()) {
+        // Logged out while backend auth is required: do NOT wipe IndexedDB (prevents losing unsynced local data).
       } else {
-        // Switching back to demo/offline mode: seed demo data only if empty or coming from another tenant.
+        // Demo/offline mode (no API URL or DEMO_BUSINESS_ID): keep sample seed data working.
         if (storedBiz && storedBiz !== DEMO_BUSINESS_ID) {
           await clearAllOperationalTables();
           await db.syncMetadata.put({ key: 'current_business_id', value: DEMO_BUSINESS_ID });
@@ -695,7 +723,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => {
       active = false;
     };
-  }, [activeBusinessId, activeBranchId, isRealTenant, loadFromDb]);
+  }, [activeBusinessId, activeBranchId, isRealTenant, user, loadFromDb]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -1161,7 +1189,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
       const product: RentalProduct = {
         id,
-        businessId: DEMO_BUSINESS_ID,
+        businessId: activeBusinessId,
         categoryTa: input.categoryTa.trim() || 'மற்றவை',
         nameTa: input.nameTa.trim(),
         nameEn: input.nameEn.trim() || input.nameTa.trim(),
@@ -1184,6 +1212,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
         preallocatedQty: nextQuota,
         usedQty,
         isActive: existing?.isActive ?? true,
+        isFavorite: existing?.isFavorite ?? false,
       };
 
       await db.transaction('rw', [db.products, db.stockMovements], async () => {
@@ -1192,8 +1221,8 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
         if (delta !== 0) {
           await db.stockMovements.put({
             id: uuid(),
-            businessId: DEMO_BUSINESS_ID,
-            branchId: DEMO_BRANCH_ID,
+            businessId: activeBusinessId,
+            branchId: activeBranchId,
             productId: id,
             deviceId: DEMO_DEVICE_ID,
             deltaQty: delta,
@@ -1204,9 +1233,19 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
 
       await loadFromDb();
+
+      const baseUrl = getApiBaseUrl();
+      const token = getApiToken();
+      if (isRealTenant && baseUrl && token) {
+        try {
+          await upsertOwnerProduct(baseUrl, token, product);
+        } catch {
+          // Offline — kept locally in IndexedDB.
+        }
+      }
       return product;
     },
-    [loadFromDb]
+    [activeBusinessId, activeBranchId, isRealTenant, loadFromDb]
   );
 
   /** Safely deletes an unused product, or soft-archives it if historical rentals exist. */
@@ -1216,27 +1255,49 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (!product) throw new Error('PRODUCT_NOT_FOUND');
 
       const rentalRefs = await db.rentalItems.where('productId').equals(productId).count();
-      if (product.usedQty > 0 || rentalRefs > 0) {
-        await db.products.update(productId, { isActive: false });
-        await loadFromDb();
-        return 'archived';
-      }
+      const nextStatus: 'deleted' | 'archived' =
+        product.usedQty > 0 || rentalRefs > 0 ? 'archived' : 'deleted';
 
-      await db.products.delete(productId);
+      if (nextStatus === 'archived') {
+        await db.products.update(productId, { isActive: false });
+      } else {
+        await db.products.delete(productId);
+      }
       await loadFromDb();
-      return 'deleted';
+
+      const baseUrl = getApiBaseUrl();
+      const token = getApiToken();
+      if (isRealTenant && baseUrl && token) {
+        try {
+          await deleteOwnerProduct(baseUrl, token, productId);
+        } catch {
+          // Offline — kept locally in IndexedDB.
+        }
+      }
+      return nextStatus;
     },
-    [loadFromDb]
+    [isRealTenant, loadFromDb]
   );
 
   const toggleFavoriteProduct = useCallback(
     async (productId: string): Promise<void> => {
       const product = await db.products.get(productId);
       if (!product) return;
-      await db.products.update(productId, { isFavorite: !product.isFavorite });
+      const updated = { ...product, isFavorite: !product.isFavorite };
+      await db.products.put(updated);
       await loadFromDb();
+
+      const baseUrl = getApiBaseUrl();
+      const token = getApiToken();
+      if (isRealTenant && baseUrl && token) {
+        try {
+          await upsertOwnerProduct(baseUrl, token, updated);
+        } catch {
+          // Offline — kept locally in IndexedDB.
+        }
+      }
     },
-    [loadFromDb]
+    [isRealTenant, loadFromDb]
   );
 
   const upsertBranch = useCallback(
@@ -1245,7 +1306,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const existing = input.id ? await db.branches.get(input.id) : undefined;
       const record: BranchRecord = {
         id,
-        businessId: DEMO_BUSINESS_ID,
+        businessId: activeBusinessId,
         name: input.name.trim(),
         address: input.address?.trim() || undefined,
         defaultHourlyRate: Math.max(0, Number(input.defaultHourlyRate) || 0),
@@ -1254,9 +1315,27 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       };
       await db.branches.put(record);
       await loadFromDb();
+
+      // Persist branch in Neon PostgreSQL when logged in as a real tenant
+      const baseUrl = getApiBaseUrl();
+      const token = getApiToken();
+      if (isRealTenant && baseUrl && token) {
+        try {
+          await upsertOwnerBranch(baseUrl, token, {
+            id: record.id,
+            name: record.name,
+            address: record.address,
+            defaultHourlyRate: record.defaultHourlyRate,
+            defaultDailyRate: record.defaultDailyRate,
+            isActive: record.isActive,
+          });
+        } catch {
+          // Offline — kept locally in IndexedDB.
+        }
+      }
       return record;
     },
-    [loadFromDb]
+    [activeBusinessId, isRealTenant, loadFromDb]
   );
 
   const toggleBranchActive = useCallback(
@@ -1265,8 +1344,18 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (!existing) return;
       await db.branches.update(branchId, { isActive: !existing.isActive });
       await loadFromDb();
+
+      const baseUrl = getApiBaseUrl();
+      const token = getApiToken();
+      if (isRealTenant && baseUrl && token) {
+        try {
+          await toggleOwnerBranchActive(baseUrl, token, branchId);
+        } catch {
+          // Offline — kept locally in IndexedDB.
+        }
+      }
     },
-    [loadFromDb]
+    [isRealTenant, loadFromDb]
   );
 
   const upsertStaffPermission = useCallback(

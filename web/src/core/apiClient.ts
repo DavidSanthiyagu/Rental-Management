@@ -1,4 +1,4 @@
-import type { CachedEntitlement, SyncOutboxEntry } from './types';
+import type { CachedEntitlement, RentalProduct, SyncOutboxEntry } from './types';
 
 const TOKEN_STORAGE_KEY = 'rental_pwa_api_token';
 
@@ -316,4 +316,94 @@ export async function resetAdminBusiness(
       body: JSON.stringify({ scope, reason }),
     }
   );
+}
+
+export interface BranchApiItem {
+  id: string;
+  businessId: string;
+  name: string;
+  address?: string;
+  defaultHourlyRate: number;
+  defaultDailyRate: number;
+  isActive: boolean;
+}
+
+export async function listOwnerBranches(
+  baseUrl: string,
+  token: string
+): Promise<BranchApiItem[]> {
+  const data = await fetchJson<{ branches: BranchApiItem[] }>(`${baseUrl}/owner/branches`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return data.branches;
+}
+
+export async function upsertOwnerBranch(
+  baseUrl: string,
+  token: string,
+  payload: Omit<BranchApiItem, 'businessId'>
+): Promise<BranchApiItem> {
+  const data = await fetchJson<{ branch: BranchApiItem }>(`${baseUrl}/owner/branches`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return data.branch;
+}
+
+export async function toggleOwnerBranchActive(
+  baseUrl: string,
+  token: string,
+  branchId: string
+): Promise<{ isActive: boolean }> {
+  return fetchJson<{ ok: boolean; isActive: boolean }>(
+    `${baseUrl}/owner/branches/${encodeURIComponent(branchId)}/toggle`,
+    {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+}
+
+export async function listOwnerProducts(
+  baseUrl: string,
+  token: string
+): Promise<RentalProduct[]> {
+  const data = await fetchJson<{ products: RentalProduct[] }>(`${baseUrl}/owner/products`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return data.products;
+}
+
+export async function upsertOwnerProduct(
+  baseUrl: string,
+  token: string,
+  product: RentalProduct
+): Promise<void> {
+  await fetchJson<{ ok: boolean }>(`${baseUrl}/owner/products`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(product),
+  });
+}
+
+export async function deleteOwnerProduct(
+  baseUrl: string,
+  token: string,
+  productId: string
+): Promise<'deleted' | 'archived'> {
+  const data = await fetchJson<{ ok: boolean; status: 'deleted' | 'archived' }>(
+    `${baseUrl}/owner/products/${encodeURIComponent(productId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  return data.status;
 }

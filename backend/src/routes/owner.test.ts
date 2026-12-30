@@ -72,4 +72,80 @@ describe('ownerRoutes RBAC & validation guards', () => {
     assert.equal(res.json().error, 'INVALID_STAFF_PAYLOAD');
     await app.close();
   });
+
+  it('guards /owner/branches mutations for owner role and validates branch name', async () => {
+    const app = Fastify();
+    await app.register(ownerRoutes);
+
+    const staffToken = signSessionToken({
+      userId: 'usr_staff_1',
+      businessId: 'biz_1',
+      branchId: 'br_main_001',
+      role: 'staff',
+    });
+
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/owner/branches',
+      headers: { Authorization: `Bearer ${staffToken}` },
+      payload: { name: 'Branch 2' },
+    });
+    assert.equal(forbidden.statusCode, 403);
+    assert.equal(forbidden.json().error, 'OWNER_ONLY');
+
+    const ownerToken = signSessionToken({
+      userId: 'usr_owner_1',
+      businessId: 'biz_1',
+      branchId: 'br_main_001',
+      role: 'owner',
+    });
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/owner/branches',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: { name: '' },
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error, 'INVALID_BRANCH_PAYLOAD');
+
+    await app.close();
+  });
+
+  it('guards /owner/products mutations for owner role and validates product name', async () => {
+    const app = Fastify();
+    await app.register(ownerRoutes);
+
+    const staffToken = signSessionToken({
+      userId: 'usr_staff_1',
+      businessId: 'biz_1',
+      branchId: 'br_main_001',
+      role: 'staff',
+    });
+
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/owner/products',
+      headers: { Authorization: `Bearer ${staffToken}` },
+      payload: { id: 'prod_1', nameTa: 'சேர்' },
+    });
+    assert.equal(forbidden.statusCode, 403);
+    assert.equal(forbidden.json().error, 'OWNER_ONLY');
+
+    const ownerToken = signSessionToken({
+      userId: 'usr_owner_1',
+      businessId: 'biz_1',
+      branchId: 'br_main_001',
+      role: 'owner',
+    });
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/owner/products',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: { id: 'prod_1', nameTa: '' },
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error, 'INVALID_PRODUCT_PAYLOAD');
+
+    await app.close();
+  });
 });

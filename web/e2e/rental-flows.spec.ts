@@ -121,6 +121,13 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByRole('button', { name: 'Add Branch' }).click();
     await expect(page.getByText('North Branch')).toBeVisible();
 
+    // Persistence check: reload the page and confirm North Branch is still present
+    await page.reload();
+    await page.getByRole('button', { name: 'Owner', exact: true }).click();
+    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Branches', exact: true }).click();
+    await expect(page.getByText('North Branch')).toBeVisible();
+
     // Verify Staffs sub-tab sits under Configuration and add a staff member with Phone + PIN
     await page.getByRole('button', { name: 'Staffs', exact: true }).click();
     await page.getByPlaceholder('Staff name').fill('E2E Staff Ravi');
