@@ -115,21 +115,23 @@ export async function syncRoutes(app: FastifyInstance) {
             ]
           );
 
-          // Persist every rental item so subsequent rental_returns FK succeeds and Owner sees line items
+          // Persist every rental item using the real schema column `snapshot_json`
           for (const item of items) {
-            const snapshot = (item.snapshot ?? {}) as Record<string, unknown>;
+            const snapshotObj = {
+              ...(typeof item.snapshot === 'object' && item.snapshot !== null
+                ? (item.snapshot as Record<string, unknown>)
+                : {}),
+              productNameTa: String(item.productNameTa ?? ''),
+              unitTa: String(item.unitTa ?? 'எண்'),
+              iconKey: String(item.iconKey ?? 'chair'),
+              tileColor: String(item.tileColor ?? '#15803d'),
+            };
             await client.query(
               `INSERT INTO rental_items (
-                id, business_id, rental_id, product_id, product_name_ta, unit_ta,
-                qty_rented, qty_returned, qty_damaged,
-                snapshot_mode, snapshot_unit_rate, snapshot_min_charge,
-                snapshot_deposit_per_unit, snapshot_overdue_rate, snapshot_price_source
-              ) VALUES (
-                $1, $2, $3, $4, $5, $6,
-                $7, $8, $9,
-                $10, $11, $12,
-                $13, $14, $15
-              ) ON CONFLICT (id) DO UPDATE SET
+                id, business_id, rental_id, product_id,
+                qty_rented, qty_returned, qty_damaged, snapshot_json
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+              ON CONFLICT (id) DO UPDATE SET
                 qty_returned = GREATEST(rental_items.qty_returned, EXCLUDED.qty_returned),
                 qty_damaged = GREATEST(rental_items.qty_damaged, EXCLUDED.qty_damaged)`,
               [
@@ -137,17 +139,10 @@ export async function syncRoutes(app: FastifyInstance) {
                 businessId,
                 rentalId,
                 String(item.productId ?? 'unknown'),
-                String(item.productNameTa ?? ''),
-                String(item.unitTa ?? 'எண்'),
                 Number(item.qtyRented ?? 0),
                 Number(item.qtyReturned ?? 0),
                 Number(item.qtyDamaged ?? 0),
-                String(snapshot.mode ?? 'daily'),
-                Number(snapshot.unitRate ?? 0),
-                Number(snapshot.minCharge ?? 0),
-                Number(snapshot.depositPerUnit ?? 0),
-                Number(snapshot.overdueRatePerUnit ?? 0),
-                String(snapshot.source ?? 'business_default'),
+                JSON.stringify(snapshotObj),
               ]
             );
           }
