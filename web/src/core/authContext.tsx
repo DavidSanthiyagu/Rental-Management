@@ -5,6 +5,7 @@ import type { UserRole } from './types';
 export interface LoggedInUser {
   id: string;
   businessId: string | null;
+  businessName?: string;
   branchId?: string;
   role: UserRole;
   name: string;
@@ -33,6 +34,7 @@ export const DUMMY_TEST_USERS: Record<string, { pin: string; user: LoggedInUser 
     user: {
       id: 'usr_owner_001',
       businessId: 'biz_demo_001',
+      businessName: 'Sri Murugan Rentals (Demo)',
       branchId: 'br_main_001',
       role: 'owner',
       name: 'Shop Owner',
@@ -44,6 +46,7 @@ export const DUMMY_TEST_USERS: Record<string, { pin: string; user: LoggedInUser 
     user: {
       id: 'usr_staff_001',
       businessId: 'biz_demo_001',
+      businessName: 'Sri Murugan Rentals (Demo)',
       branchId: 'br_main_001',
       role: 'staff',
       name: 'Shop Staff',

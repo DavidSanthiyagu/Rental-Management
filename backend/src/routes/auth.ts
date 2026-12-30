@@ -19,6 +19,7 @@ export async function authRoutes(app: FastifyInstance) {
     const res = await pool.query<{
       id: string;
       business_id: string | null;
+      business_name: string | null;
       branch_id: string | null;
       role: 'platform_admin' | 'owner' | 'staff';
       name: string;
@@ -26,8 +27,9 @@ export async function authRoutes(app: FastifyInstance) {
       preferred_lang: string;
       status: string;
     }>(
-      `SELECT u.id, u.business_id, up.branch_id, u.role, u.name, u.pin_hash, u.preferred_lang, u.status
+      `SELECT u.id, u.business_id, b.name AS business_name, up.branch_id, u.role, u.name, u.pin_hash, u.preferred_lang, u.status
        FROM users u
+       LEFT JOIN businesses b ON b.id = u.business_id
        LEFT JOIN user_permissions up ON up.user_id = u.id
        WHERE u.phone = $1
        LIMIT 1`,
@@ -51,6 +53,7 @@ export async function authRoutes(app: FastifyInstance) {
       user: {
         id: user.id,
         businessId: user.business_id,
+        businessName: user.business_name ?? undefined,
         branchId: user.branch_id ?? undefined,
         role: user.role,
         name: user.name,

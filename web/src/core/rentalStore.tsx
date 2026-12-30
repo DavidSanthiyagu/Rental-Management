@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { db, requestPersistentStorage } from './db';
+import { useAuth } from './authContext';
 import {
   fetchPublicKeyJwk,
   fetchServerEntitlement,
@@ -527,7 +528,26 @@ interface RentalStoreValue {
 
 const RentalStoreContext = createContext<RentalStoreValue | null>(null);
 
+async function clearAllOperationalTables(): Promise<void> {
+  await Promise.all([
+    db.branches.clear(),
+    db.products.clear(),
+    db.customers.clear(),
+    db.rentals.clear(),
+    db.rentalItems.clear(),
+    db.rentalReturns.clear(),
+    db.payments.clear(),
+    db.orderAdjustments.clear(),
+    db.stockMovements.clear(),
+    db.userPermissions.clear(),
+    db.syncOutbox.clear(),
+    db.mediaBlobs.clear(),
+    db.cachedEntitlements.clear(),
+  ]);
+}
+
 export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
   const [ready, setReady] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : false
@@ -633,10 +653,39 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, []);
 
+  const activeBusinessId = user?.businessId ?? DEMO_BUSINESS_ID;
+  const activeBranchId = user?.branchId ?? DEMO_BRANCH_ID;
+  const isRealTenant = Boolean(user?.businessId && user.businessId !== DEMO_BUSINESS_ID);
+
   useEffect(() => {
     let active = true;
     (async () => {
-      await seedIfEmpty();
+      const storedBiz = (await db.syncMetadata.get('current_business_id'))?.value;
+
+      if (isRealTenant) {
+        // Switching to a newly onboarded / real business: wipe any prior demo/other-tenant data.
+        if (storedBiz !== activeBusinessId) {
+          await clearAllOperationalTables();
+          await db.syncMetadata.put({ key: 'current_business_id', value: activeBusinessId });
+          await db.branches.put({
+            id: activeBranchId,
+            businessId: activeBusinessId,
+            name: 'Main Branch',
+            address: '',
+            defaultHourlyRate: 50,
+            defaultDailyRate: 180,
+            isActive: true,
+          });
+        }
+      } else {
+        // Switching back to demo/offline mode: seed demo data only if empty or coming from another tenant.
+        if (storedBiz && storedBiz !== DEMO_BUSINESS_ID) {
+          await clearAllOperationalTables();
+          await db.syncMetadata.put({ key: 'current_business_id', value: DEMO_BUSINESS_ID });
+        }
+        await seedIfEmpty();
+      }
+
       const persisted = await requestPersistentStorage();
       if (!active) return;
       setStoragePersisted(persisted);
@@ -646,7 +695,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => {
       active = false;
     };
-  }, [loadFromDb]);
+  }, [activeBusinessId, activeBranchId, isRealTenant, loadFromDb]);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
