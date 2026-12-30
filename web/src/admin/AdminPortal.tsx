@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Archive,
   BarChart3,
@@ -10,6 +10,14 @@ import {
   Percent,
   Plus,
 } from 'lucide-react';
+import {
+  createAdminBusiness,
+  getApiBaseUrl,
+  getApiToken,
+  listAdminBusinesses,
+  type AdminBusinessApiItem,
+} from '../core/apiClient';
+import type { SubscriptionState } from '../core/types';
 import {
   INITIAL_AUDIT,
   INITIAL_BUSINESSES,
@@ -41,9 +49,141 @@ export const AdminPortal: React.FC = () => {
   const [planTrialDays, setPlanTrialDays] = useState('30');
   const [planOfflineHours, setPlanOfflineHours] = useState('72');
 
-  // Business search / extend trial
+  // Business search / extend trial / onboard new business
   const [bizSearch, setBizSearch] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+  const [newBizName, setNewBizName] = useState('');
+  const [newOwnerName, setNewOwnerName] = useState('');
+  const [newOwnerPhone, setNewOwnerPhone] = useState('');
+  const [newOwnerPin, setNewOwnerPin] = useState('');
+  const [newBizPlanId, setNewBizPlanId] = useState(INITIAL_PLANS[0].id);
+  const [newBizTrialDays, setNewBizTrialDays] = useState('30');
+  const [bizSaving, setBizSaving] = useState(false);
+  const [bizNotice, setBizNotice] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+
+  const apiBaseUrl = getApiBaseUrl();
+  const apiToken = getApiToken();
+  const canSyncCloud = Boolean(apiBaseUrl && apiToken);
+
+  const mapApiBiz = (b: AdminBusinessApiItem): AdminBusiness => ({
+    id: b.id,
+    name: b.name,
+    branchCount: Number(b.branch_count) || 0,
+    deviceCount: Number(b.device_count) || 0,
+    activeUsers: Number(b.active_users) || 1,
+    planId: b.plan_id ?? 'plan_trial',
+    subscriptionStatus: (b.subscription_status as SubscriptionState | null) ?? 'trial',
+    validUntil: b.valid_until ?? new Date(Date.now() + 30 * 86400_000).toISOString(),
+    isComplimentary: Boolean(b.is_complimentary),
+    isLifetime: Boolean(b.is_lifetime),
+    lastSyncAt: b.last_sync_at ?? new Date().toISOString(),
+    syncFailures: 0,
+    appVersion: '0.1.0-pwa',
+  });
+
+  useEffect(() => {
+    if (!canSyncCloud || !apiBaseUrl || !apiToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const remote = await listAdminBusinesses(apiBaseUrl, apiToken);
+        if (!cancelled && remote.length > 0) {
+          setBusinesses(remote.map(mapApiBiz));
+        }
+      } catch {
+        // Offline or non-admin token — keep demo businesses visible.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [canSyncCloud, apiBaseUrl, apiToken]);
+
+  const handleOnboardBusiness = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBizNotice(null);
+    if (!newBizName.trim() || !newOwnerName.trim() || !newOwnerPhone.trim() || newOwnerPin.trim().length < 4) {
+      setBizNotice({
+        kind: 'err',
+        text: 'Enter shop name, owner name, phone, and at least a 4-digit owner PIN.',
+      });
+      return;
+    }
+
+    const chosenPlan = plans.find((p) => p.id === newBizPlanId);
+    const trialDays = Math.max(1, Number(newBizTrialDays) || 30);
+
+    setBizSaving(true);
+    try {
+      if (canSyncCloud && apiBaseUrl && apiToken) {
+        const res = await createAdminBusiness(apiBaseUrl, apiToken, {
+          name: newBizName.trim(),
+          ownerName: newOwnerName.trim(),
+          ownerPhone: newOwnerPhone.trim(),
+          ownerPin: newOwnerPin.trim(),
+          planId: newBizPlanId,
+          planName: chosenPlan?.name,
+          trialDays,
+        });
+        const mapped = mapApiBiz(res.business);
+        setBusinesses((prev) => [mapped, ...prev.filter((b) => b.id !== mapped.id)]);
+        logAudit({
+          entityType: 'business',
+          entityId: mapped.id,
+          action: 'create_business',
+          oldValue: '—',
+          newValue: `${mapped.name} (owner: ${res.owner.phone})`,
+          reason: 'Onboarded live business in cloud DB',
+        });
+        setBizNotice({
+          kind: 'ok',
+          text: `Saved to cloud DB. Owner "${res.owner.name}" can now log in with ${res.owner.phone}.`,
+        });
+      } else {
+        const localBiz: AdminBusiness = {
+          id: `biz_${Date.now().toString().slice(-6)}`,
+          name: newBizName.trim(),
+          branchCount: 1,
+          deviceCount: 0,
+          activeUsers: 1,
+          planId: newBizPlanId,
+          subscriptionStatus: 'trial',
+          validUntil: new Date(Date.now() + trialDays * 86400_000).toISOString(),
+          isComplimentary: false,
+          isLifetime: false,
+          lastSyncAt: new Date().toISOString(),
+          syncFailures: 0,
+          appVersion: '0.1.0-pwa',
+        };
+        setBusinesses((prev) => [localBiz, ...prev]);
+        logAudit({
+          entityType: 'business',
+          entityId: localBiz.id,
+          action: 'create_business',
+          oldValue: '—',
+          newValue: `${localBiz.name} (owner: ${newOwnerPhone.trim()})`,
+          reason: 'Onboarded business locally (demo mode)',
+        });
+        setBizNotice({
+          kind: 'warn',
+          text: 'Added locally (log in with real Platform Admin credentials to save in Neon DB).',
+        });
+      }
+
+      setNewBizName('');
+      setNewOwnerName('');
+      setNewOwnerPhone('');
+      setNewOwnerPin('');
+      setNewBizTrialDays('30');
+    } catch {
+      setBizNotice({
+        kind: 'err',
+        text: 'Failed to create business in cloud DB. Check backend connection and admin login.',
+      });
+    } finally {
+      setBizSaving(false);
+    }
+  };
 
   // Promo form
   const [promoCode, setPromoCode] = useState('');
@@ -350,6 +490,86 @@ export const AdminPortal: React.FC = () => {
       {/* 2. BUSINESSES */}
       {activeTab === 'businesses' && (
         <div className="space-y-3">
+          <form
+            onSubmit={(e) => void handleOnboardBusiness(e)}
+            className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
+          >
+            <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+              <Plus className="w-4 h-4 text-indigo-700" />
+              Onboard New Business
+            </h3>
+            {bizNotice && (
+              <div
+                className={`rounded-xl px-3 py-2 text-xs font-medium border ${
+                  bizNotice.kind === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : bizNotice.kind === 'err'
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                {bizNotice.text}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={newBizName}
+                onChange={(e) => setNewBizName(e.target.value)}
+                placeholder="Business / Shop name *"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={newOwnerName}
+                onChange={(e) => setNewOwnerName(e.target.value)}
+                placeholder="Owner name *"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="tel"
+                value={newOwnerPhone}
+                onChange={(e) => setNewOwnerPhone(e.target.value)}
+                placeholder="Owner phone (login ID) *"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="password"
+                inputMode="numeric"
+                value={newOwnerPin}
+                onChange={(e) => setNewOwnerPin(e.target.value)}
+                placeholder="Owner 4+ digit PIN *"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <select
+                value={newBizPlanId}
+                onChange={(e) => setNewBizPlanId(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              >
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="1"
+                value={newBizTrialDays}
+                onChange={(e) => setNewBizTrialDays(e.target.value)}
+                placeholder="Trial days"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={bizSaving}
+              className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+            >
+              {bizSaving ? 'Onboarding...' : 'Create Business'}
+            </button>
+          </form>
+
           <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-col sm:flex-row gap-2">
             <input
               type="text"

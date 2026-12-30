@@ -2,12 +2,24 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool } from '../db.js';
-import { requireAuth } from '../services/authTokens.js';
+import { hashPin, requireAuth } from '../services/authTokens.js';
 
 const supportGrantSchema = z.object({
   businessId: z.string().min(1),
   reason: z.string().min(5),
   durationMinutes: z.number().int().min(5).max(240).default(30),
+});
+
+const createBusinessSchema = z.object({
+  name: z.string().min(2),
+  ownerName: z.string().min(2),
+  ownerPhone: z.string().min(4),
+  ownerPin: z.string().min(4).max(12),
+  planId: z.string().min(1).default('plan_trial'),
+  planName: z.string().optional(),
+  trialDays: z.number().int().min(1).max(3650).default(30),
+  branchName: z.string().min(1).default('Main Branch'),
+  preferredLang: z.enum(['ta', 'en']).default('ta'),
 });
 
 export async function adminRoutes(app: FastifyInstance) {
@@ -30,15 +42,147 @@ export async function adminRoutes(app: FastifyInstance) {
         b.created_at,
         (SELECT COUNT(*)::int FROM branches br WHERE br.business_id = b.id) AS branch_count,
         (SELECT COUNT(*)::int FROM devices d WHERE d.business_id = b.id AND d.is_active) AS device_count,
+        (SELECT COUNT(*)::int FROM users u WHERE u.business_id = b.id AND u.status = 'active') AS active_users,
         (SELECT MAX(d.last_sync_at) FROM devices d WHERE d.business_id = b.id) AS last_sync_at,
+        bs.plan_id,
+        sp.name AS plan_name,
         bs.status AS subscription_status,
+        bs.is_complimentary,
+        bs.is_lifetime,
         bs.valid_until
       FROM businesses b
       LEFT JOIN business_subscriptions bs ON bs.business_id = b.id
+      LEFT JOIN subscription_plans sp ON sp.id = bs.plan_id
       ORDER BY b.created_at DESC`
     );
 
     return { businesses: res.rows };
+  });
+
+  /**
+   * Onboards a new shop (business + default Main Branch + initial owner account + subscription + audit).
+   */
+  app.post('/admin/businesses', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const parsed = createBusinessSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: 'INVALID_BUSINESS_PAYLOAD', details: parsed.error.flatten() });
+    }
+
+    const data = parsed.data;
+    const shortId = crypto.randomUUID().slice(0, 8);
+    const businessId = `biz_${shortId}`;
+    const branchId = `br_${shortId}`;
+    const ownerId = `usr_owner_${shortId}`;
+    const subId = `sub_${shortId}`;
+    const validUntil = new Date(Date.now() + data.trialDays * 86400_000).toISOString();
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      await client.query(
+        `INSERT INTO businesses (id, name, default_currency, default_language, status)
+         VALUES ($1, $2, 'INR', $3, 'active')`,
+        [businessId, data.name.trim(), data.preferredLang]
+      );
+
+      await client.query(
+        `INSERT INTO branches (id, business_id, name, status)
+         VALUES ($1, $2, $3, 'active')`,
+        [branchId, businessId, data.branchName.trim()]
+      );
+
+      await client.query(
+        `INSERT INTO users (id, business_id, role, name, phone, pin_hash, preferred_lang, status)
+         VALUES ($1, $2, 'owner', $3, $4, $5, $6, 'active')`,
+        [
+          ownerId,
+          businessId,
+          data.ownerName.trim(),
+          data.ownerPhone.trim(),
+          hashPin(data.ownerPin),
+          data.preferredLang,
+        ]
+      );
+
+      await client.query(
+        `INSERT INTO user_permissions (
+          user_id, branch_id, can_give_rent, can_return, can_correct_order, max_correction_amount
+        ) VALUES ($1, $2, true, true, true, 999999)`,
+        [ownerId, branchId]
+      );
+
+      // Ensure referenced plan exists so FK never breaks for fresh DBs
+      await client.query(
+        `INSERT INTO subscription_plans (id, name, billing_cycle, custom_duration_days, price, default_trial_days)
+         VALUES ($1, $2, 'trial', $3, 0, $3)
+         ON CONFLICT (id) DO NOTHING`,
+        [data.planId, data.planName ?? '30-Day Free Trial', data.trialDays]
+      );
+
+      await client.query(
+        `INSERT INTO business_subscriptions (
+          id, business_id, plan_id, status, valid_until
+        ) VALUES ($1, $2, $3, 'trial', $4)`,
+        [subId, businessId, data.planId, validUntil]
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'business', $5, 'create_business', $6, $7)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          businessId,
+          'Onboarded new business',
+          JSON.stringify({
+            name: data.name.trim(),
+            ownerPhone: data.ownerPhone.trim(),
+            planId: data.planId,
+            validUntil,
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return reply.code(201).send({
+        business: {
+          id: businessId,
+          name: data.name.trim(),
+          status: 'active',
+          branch_count: 1,
+          device_count: 0,
+          active_users: 1,
+          last_sync_at: null,
+          plan_id: data.planId,
+          plan_name: data.planName ?? '30-Day Free Trial',
+          subscription_status: 'trial',
+          is_complimentary: false,
+          is_lifetime: false,
+          valid_until: validUntil,
+        },
+        owner: {
+          id: ownerId,
+          name: data.ownerName.trim(),
+          phone: data.ownerPhone.trim(),
+          branchId,
+        },
+      });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   });
 
   /**
