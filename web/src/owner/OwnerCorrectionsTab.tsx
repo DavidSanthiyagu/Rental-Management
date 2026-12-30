@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { useRentalStore } from '../core/rentalStore';
+import { makeTamilInputHandlers } from '../core/tamilTransliterate';
 import { getOwnerStrings } from './ownerI18n';
 
 export const OwnerCorrectionsTab: React.FC = () => {
@@ -125,7 +126,7 @@ export const OwnerCorrectionsTab: React.FC = () => {
         <input
           type="text"
           value={reason}
-          onChange={(e) => setReason(e.target.value)}
+          {...makeTamilInputHandlers(lang === 'ta', reason, setReason)}
           placeholder={s.reasonPlaceholder}
           className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
         />

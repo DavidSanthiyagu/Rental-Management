@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Archive, Building2, Pencil, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { useRentalStore } from '../core/rentalStore';
+import { makeTamilInputHandlers } from '../core/tamilTransliterate';
 import type { BranchRecord } from '../core/types';
 import { getOwnerStrings } from './ownerI18n';
 
@@ -83,7 +84,7 @@ export const OwnerBranchesTab: React.FC = () => {
             <input
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              {...makeTamilInputHandlers(lang === 'ta', name, setName)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </label>
@@ -92,7 +93,7 @@ export const OwnerBranchesTab: React.FC = () => {
             <input
               type="text"
               value={address}
-              onChange={(e) => setAddress(e.target.value)}
+              {...makeTamilInputHandlers(lang === 'ta', address, setAddress)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </label>

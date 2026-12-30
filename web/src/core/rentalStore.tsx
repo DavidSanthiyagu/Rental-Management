@@ -473,6 +473,7 @@ export interface UpsertBranchInput {
 export interface UpsertStaffPermissionInput {
   userId: string;
   name: string;
+  phone?: string;
   role: UserPermission['role'];
   branchId: string;
   canGiveRent: boolean;

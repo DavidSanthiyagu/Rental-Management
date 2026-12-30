@@ -17,15 +17,16 @@ describe('authTokens (PIN hashing & session tokens)', () => {
     assert.equal(verifyPin('4821', 'malformed'), false);
   });
 
-  it('round-trips valid session tokens and rejects tampered or expired tokens', () => {
+  it('round-trips valid session tokens (including branchId) and rejects tampered or expired tokens', () => {
     const token = signSessionToken(
-      { userId: 'usr_1', businessId: 'biz_1', role: 'owner' },
+      { userId: 'usr_1', businessId: 'biz_1', branchId: 'br_north', role: 'owner' },
       60
     );
     const verified = verifySessionToken(token);
     assert.ok(verified);
     assert.equal(verified.userId, 'usr_1');
     assert.equal(verified.businessId, 'biz_1');
+    assert.equal(verified.branchId, 'br_north');
     assert.equal(verified.role, 'owner');
 
     assert.equal(verifySessionToken(`${token}x`), null);

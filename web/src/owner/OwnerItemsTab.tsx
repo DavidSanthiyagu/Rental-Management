@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { PackagePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { PackagePlus, Pencil, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { ProductIcon } from '../core/ProductIcon';
 import { useRentalStore } from '../core/rentalStore';
-import { transliterateLastWordOnSpace } from '../core/tamilTransliterate';
+import {
+  makeTamilInputHandlers,
+  transliterateLastWordOnSpace,
+} from '../core/tamilTransliterate';
 import { db } from '../core/db';
 import { getOwnerStrings } from './ownerI18n';
 import { PREDEFINED_CATALOG_TEMPLATES } from './predefinedCatalog';
@@ -19,13 +22,43 @@ const ICON_OPTIONS: Array<{ key: RentalProduct['iconKey']; label: string }> = [
 ];
 
 const COLOR_OPTIONS = ['#15803d', '#1d4ed8', '#b45309', '#7e22ce', '#0f766e', '#334155', '#be123c'];
+const FAV_TEMPLATES_STORAGE_KEY = 'rental_pwa_fav_templates';
+
+function loadFavoriteTemplates(): string[] {
+  try {
+    const raw = localStorage.getItem(FAV_TEMPLATES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 export const OwnerItemsTab: React.FC = () => {
   const { lang } = useLanguage();
   const s = getOwnerStrings(lang).items;
-  const { products, upsertProduct, deleteProduct, reload } = useRentalStore();
+  const { products, upsertProduct, deleteProduct, toggleFavoriteProduct, reload } =
+    useRentalStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [showPredefined, setShowPredefined] = useState(false);
+  const [templateCategory, setTemplateCategory] = useState<string>('ALL');
+  const [favTemplateIds, setFavTemplateIds] = useState<string[]>(() => loadFavoriteTemplates());
+
+  const toggleTemplateFavorite = (templateId: string) => {
+    setFavTemplateIds((prev) => {
+      const next = prev.includes(templateId)
+        ? prev.filter((id) => id !== templateId)
+        : [...prev, templateId];
+      try {
+        localStorage.setItem(FAV_TEMPLATES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [categoryTa, setCategoryTa] = useState('மற்றவை');
@@ -44,6 +77,7 @@ export const OwnerItemsTab: React.FC = () => {
   const resetForm = () => {
     setEditingId(null);
     setSelectedTemplateId('');
+    setTemplateCategory('ALL');
     setNameTa('');
     setNameEn('');
     setCategoryTa('மற்றவை');
@@ -173,40 +207,139 @@ export const OwnerItemsTab: React.FC = () => {
         </div>
 
         {!editingId && (
-          <label className="block text-xs text-emerald-900 space-y-1 rounded-xl bg-emerald-50 border border-emerald-200 p-3">
-            <span className="font-bold">
-              {lang === 'ta'
-                ? 'தயார்நிலை பொருளைத் தேர்ந்தெடுக்கவும் (விருப்பம்)'
-                : 'Pick from Predefined Items (45 templates)'}
-            </span>
-            <select
-              value={selectedTemplateId}
-              onChange={(e) => applyTemplate(e.target.value)}
-              className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-            >
-              <option value="">
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2.5">
+            <label className="flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showPredefined}
+                onChange={(e) => setShowPredefined(e.target.checked)}
+                className="w-4 h-4 accent-emerald-700"
+              />
+              <span>
                 {lang === 'ta'
-                  ? '— பட்டியலிலிருந்து தேர்ந்தெடுக்கவும் —'
-                  : '— Select a predefined item to auto-fill —'}
-              </option>
-              {Array.from(new Set(PREDEFINED_CATALOG_TEMPLATES.map((t) => t.categoryTa))).map(
-                (cat) => (
-                  <optgroup key={cat} label={cat}>
-                    {PREDEFINED_CATALOG_TEMPLATES.filter((t) => t.categoryTa === cat).map(
-                      (tpl) => (
-                        <option key={tpl.templateId} value={tpl.templateId}>
-                          {lang === 'ta'
-                            ? `${tpl.nameTa} (${tpl.nameEn})`
-                            : `${tpl.nameEn} (${tpl.nameTa})`}{' '}
-                          — ₹{tpl.dailyRate}/d
-                        </option>
-                      )
-                    )}
-                  </optgroup>
-                )
-              )}
-            </select>
-          </label>
+                  ? `தயார்நிலை பொருட்களிலிருந்து தேர்ந்தெடு (${PREDEFINED_CATALOG_TEMPLATES.length})`
+                  : `Pick from Predefined Items (${PREDEFINED_CATALOG_TEMPLATES.length})`}
+              </span>
+            </label>
+
+            {showPredefined && (
+              <div className="space-y-2 pt-1">
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+                  {[
+                    'ALL',
+                    'FAV',
+                    ...Array.from(new Set(PREDEFINED_CATALOG_TEMPLATES.map((t) => t.categoryTa))),
+                  ].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setTemplateCategory(cat)}
+                      className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold border transition-colors inline-flex items-center gap-1 ${
+                        templateCategory === cat
+                          ? 'bg-emerald-700 border-emerald-700 text-white'
+                          : 'bg-white border-emerald-200 text-slate-600'
+                      }`}
+                    >
+                      {cat === 'FAV' && (
+                        <Star
+                          className={`w-3 h-3 ${
+                            templateCategory === 'FAV'
+                              ? 'fill-amber-300 text-amber-300'
+                              : 'fill-amber-400 text-amber-400'
+                          }`}
+                        />
+                      )}
+                      <span>
+                        {cat === 'ALL'
+                          ? lang === 'ta'
+                            ? 'அனைத்தும்'
+                            : 'All'
+                          : cat === 'FAV'
+                          ? `${lang === 'ta' ? 'பிடித்தவை' : 'Favourites'} (${favTemplateIds.length})`
+                          : cat}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                  {PREDEFINED_CATALOG_TEMPLATES.filter((t) => {
+                    if (templateCategory === 'ALL') return true;
+                    if (templateCategory === 'FAV') return favTemplateIds.includes(t.templateId);
+                    return t.categoryTa === templateCategory;
+                  })
+                    .sort((a, b) => {
+                      const af = favTemplateIds.includes(a.templateId) ? 0 : 1;
+                      const bf = favTemplateIds.includes(b.templateId) ? 0 : 1;
+                      return af - bf;
+                    })
+                    .map((tpl) => {
+                      const selected = selectedTemplateId === tpl.templateId;
+                      const isFav = favTemplateIds.includes(tpl.templateId);
+                      return (
+                        <div
+                          key={tpl.templateId}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => applyTemplate(tpl.templateId)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              applyTemplate(tpl.templateId);
+                            }
+                          }}
+                          className={`cursor-pointer text-left rounded-xl border p-2 flex items-center gap-2 transition-all active:scale-[0.98] ${
+                            selected
+                              ? 'bg-white border-emerald-600 ring-2 ring-emerald-600'
+                              : 'bg-white border-slate-200 hover:border-emerald-400'
+                          }`}
+                        >
+                          <div
+                            className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: tpl.tileColor }}
+                          >
+                            <ProductIcon iconKey={tpl.iconKey} className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-[11px] text-slate-900 truncate">
+                              {lang === 'ta' ? tpl.nameTa : tpl.nameEn}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              ₹{tpl.dailyRate}/d · ₹{tpl.hourlyRate}/h
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleTemplateFavorite(tpl.templateId);
+                            }}
+                            aria-label={isFav ? 'Remove template favorite' : 'Mark template favorite'}
+                            title={isFav ? 'Remove favorite' : 'Mark favorite'}
+                            className="p-1 rounded-md hover:bg-slate-100 shrink-0"
+                          >
+                            <Star
+                              className={`w-3.5 h-3.5 ${
+                                isFav
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-slate-300 hover:text-amber-400'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  {templateCategory === 'FAV' && favTemplateIds.length === 0 && (
+                    <div className="col-span-full py-4 text-center text-xs text-slate-500">
+                      {lang === 'ta'
+                        ? 'இதுவரை பிடித்தவை இல்லை. நட்சத்திர ஐகானை அழுத்திச் சேர்க்கவும்.'
+                        : 'No favourites yet. Tap the star icon on any item to pin it to the top.'}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -245,7 +378,7 @@ export const OwnerItemsTab: React.FC = () => {
             <input
               type="text"
               value={categoryTa}
-              onChange={(e) => setCategoryTa(e.target.value)}
+              {...makeTamilInputHandlers(true, categoryTa, setCategoryTa)}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </label>
@@ -254,7 +387,7 @@ export const OwnerItemsTab: React.FC = () => {
             <input
               type="text"
               value={unitTa}
-              onChange={(e) => setUnitTa(e.target.value)}
+              {...makeTamilInputHandlers(true, unitTa, setUnitTa)}
               placeholder="எண் / செட்"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
@@ -375,9 +508,11 @@ export const OwnerItemsTab: React.FC = () => {
           {s.catalogItems} ({products.length})
         </h3>
         <div className="space-y-2">
-          {products.map((p) => {
-            const archived = p.isActive === false;
-            return (
+          {[...products]
+            .sort((a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite)))
+            .map((p) => {
+              const archived = p.isActive === false;
+              return (
               <div
                 key={p.id}
                 className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
@@ -421,6 +556,19 @@ export const OwnerItemsTab: React.FC = () => {
                     </button>
                   ) : (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => void toggleFavoriteProduct(p.id)}
+                        className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-100"
+                        title={p.isFavorite ? 'Remove favorite' : 'Pin to top'}
+                        aria-label={p.isFavorite ? 'Remove favorite' : 'Mark favorite'}
+                      >
+                        <Star
+                          className={`w-3.5 h-3.5 ${
+                            p.isFavorite ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
                       <button
                         type="button"
                         onClick={() => startEdit(p)}

@@ -110,3 +110,39 @@ export async function transliterateLastWordOnSpace(
   if (converted === word) return null;
   return `${prefix}${converted}${trailingSpace}`;
 }
+
+/**
+ * Returns `onChange` and `onBlur` handlers that auto-transliterate Tanglish words
+ * into Tamil when `enabled` is true (on Space and when leaving the field).
+ */
+export function makeTamilInputHandlers(
+  enabled: boolean,
+  currentValue: string,
+  setValue: (updater: string | ((prev: string) => string)) => void
+) {
+  return {
+    onChange: (e: { target: { value: string } }) => {
+      const next = e.target.value;
+      setValue(next);
+      if (enabled && next.endsWith(' ')) {
+        void transliterateLastWordOnSpace(next).then((converted) => {
+          if (converted) {
+            setValue((curr) => (curr === next ? converted : curr));
+          }
+        });
+      }
+    },
+    onBlur: () => {
+      if (!enabled || !currentValue.trim()) return;
+      const match = currentValue.match(/^(.*?)([a-zA-Z]+)$/);
+      if (!match) return;
+      const [, prefix, word] = match;
+      const snapshot = currentValue;
+      void transliterateWordToTamil(word).then((converted) => {
+        if (converted !== word) {
+          setValue((curr) => (curr === snapshot ? `${prefix}${converted}` : curr));
+        }
+      });
+    },
+  };
+}

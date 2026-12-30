@@ -19,15 +19,17 @@ export async function authRoutes(app: FastifyInstance) {
     const res = await pool.query<{
       id: string;
       business_id: string | null;
+      branch_id: string | null;
       role: 'platform_admin' | 'owner' | 'staff';
       name: string;
       pin_hash: string;
       preferred_lang: string;
       status: string;
     }>(
-      `SELECT id, business_id, role, name, pin_hash, preferred_lang, status
-       FROM users
-       WHERE phone = $1
+      `SELECT u.id, u.business_id, up.branch_id, u.role, u.name, u.pin_hash, u.preferred_lang, u.status
+       FROM users u
+       LEFT JOIN user_permissions up ON up.user_id = u.id
+       WHERE u.phone = $1
        LIMIT 1`,
       [phone.trim()]
     );
@@ -40,6 +42,7 @@ export async function authRoutes(app: FastifyInstance) {
     const token = signSessionToken({
       userId: user.id,
       businessId: user.business_id,
+      branchId: user.branch_id ?? undefined,
       role: user.role,
     });
 
@@ -48,6 +51,7 @@ export async function authRoutes(app: FastifyInstance) {
       user: {
         id: user.id,
         businessId: user.business_id,
+        branchId: user.branch_id ?? undefined,
         role: user.role,
         name: user.name,
         preferredLang: user.preferred_lang,

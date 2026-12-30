@@ -71,10 +71,40 @@ export interface LoginApiResponse {
   user: {
     id: string;
     businessId: string | null;
+    branchId?: string;
     role: 'platform_admin' | 'owner' | 'staff';
     name: string;
     preferredLang: 'ta' | 'en';
   };
+}
+
+export interface StaffAccountPayload {
+  userId?: string;
+  name: string;
+  phone: string;
+  pin?: string;
+  role: 'owner' | 'staff';
+  branchId: string;
+  branchName?: string;
+  preferredLang?: 'ta' | 'en';
+  canGiveRent: boolean;
+  canReturn: boolean;
+  canCorrectOrder: boolean;
+  maxCorrectionAmount: number;
+}
+
+export interface StaffAccountResponse {
+  userId: string;
+  name: string;
+  phone: string;
+  role: 'owner' | 'staff';
+  branchId: string;
+  preferredLang?: 'ta' | 'en';
+  status?: string;
+  canGiveRent: boolean;
+  canReturn: boolean;
+  canCorrectOrder: boolean;
+  maxCorrectionAmount: number;
 }
 
 export async function loginWithPin(
@@ -135,6 +165,43 @@ export async function fetchServerEntitlement(
   token: string
 ): Promise<EntitlementApiResponse> {
   return fetchJson<EntitlementApiResponse>(`${baseUrl}/entitlements/current`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function listStaffAccounts(
+  baseUrl: string,
+  token: string
+): Promise<StaffAccountResponse[]> {
+  const data = await fetchJson<{ staff: StaffAccountResponse[] }>(`${baseUrl}/owner/staff`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return data.staff;
+}
+
+export async function upsertStaffAccount(
+  baseUrl: string,
+  token: string,
+  payload: StaffAccountPayload
+): Promise<StaffAccountResponse> {
+  const data = await fetchJson<{ staff: StaffAccountResponse }>(`${baseUrl}/owner/staff`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return data.staff;
+}
+
+export async function deactivateStaffAccount(
+  baseUrl: string,
+  token: string,
+  userId: string
+): Promise<void> {
+  await fetchJson<{ ok: boolean }>(`${baseUrl}/owner/staff/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` },
   });
 }

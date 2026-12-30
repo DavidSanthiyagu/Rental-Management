@@ -6,6 +6,7 @@ import { authRoutes } from './routes/auth.js';
 import { syncRoutes } from './routes/sync.js';
 import { entitlementRoutes } from './routes/entitlements.js';
 import { adminRoutes } from './routes/admin.js';
+import { ownerRoutes } from './routes/owner.js';
 
 const app = Fastify({ logger: true });
 
@@ -32,6 +33,7 @@ app.get('/health', async () => {
 await app.register(authRoutes);
 await app.register(syncRoutes);
 await app.register(entitlementRoutes);
+await app.register(ownerRoutes);
 await app.register(adminRoutes);
 
 app.listen({ port: config.port, host: config.host }).catch((err) => {

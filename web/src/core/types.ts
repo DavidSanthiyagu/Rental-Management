@@ -230,6 +230,7 @@ export interface UserPermission {
   businessId: string;
   branchId: string;
   name: string;
+  phone?: string;
   role: UserRole;
   canGiveRent: boolean;
   canReturn: boolean;

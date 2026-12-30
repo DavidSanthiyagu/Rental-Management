@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Rental Management PWA — E2E Automation', () => {
+test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
   test('loads Tamil-first home and switches to English (persisted across reload)', async ({ page }) => {
     await page.goto('/');
 
@@ -61,36 +61,25 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
   });
 
-  test('Owner Portal supports Branches, Staff assignment, Reports, and Tamil toggle', async ({ page }) => {
+  test('Orders screen supports date filters, tile/table toggle, and column picker', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
-    await page.getByRole('button', { name: 'Owner', exact: true }).click();
 
-    // Create a branch under Configuration
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
-    await page.getByRole('button', { name: 'Branches', exact: true }).click();
-    await page.getByLabel(/Branch Name/i).fill('North Branch');
-    await page.getByRole('button', { name: 'Add Branch' }).click();
-    await expect(page.getByText('North Branch')).toBeVisible();
+    await page.getByRole('button', { name: /Orders/i }).first().click();
+    await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Weekly', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Monthly', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Custom', exact: true })).toBeVisible();
 
-    // Open Overview (includes Reports & Insights) & switch period/views
-    await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await page.getByRole('button', { name: 'Daily', exact: true }).click();
-    await page.getByRole('button', { name: 'Insights', exact: true }).click();
-    await expect(page.getByText('Payment Mix')).toBeVisible();
+    // Switch to Monthly then Table view
+    await page.getByRole('button', { name: 'Monthly', exact: true }).click();
+    await page.getByRole('button', { name: 'Table view', exact: true }).click();
+    await expect(page.locator('table')).toBeVisible();
 
-    // Switch Owner Portal to Tamil
-    await page.getByRole('button', { name: 'தமிழ்' }).click();
-    await expect(page.getByText('உரிமையாளர் தளம்')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'அமைப்புகள்', exact: true })).toBeVisible();
-  });
-
-  test('mobile viewport renders bottom nav and sync button cleanly', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
-    await expect(page.getByRole('navigation')).toBeVisible();
-    const syncBtn = page.locator('header button').last();
-    await expect(syncBtn).toBeVisible();
+    // Open column picker and toggle Phone column on
+    await page.getByRole('button', { name: 'Toggle columns', exact: true }).click();
+    await page.getByRole('button', { name: 'Phone', exact: true }).click();
+    await expect(page.locator('th', { hasText: 'Phone' })).toBeVisible();
   });
 
   test('calculates auto rent on Return and allows manual edit + reset', async ({ page }) => {
@@ -116,12 +105,56 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await expect(collectInput).toHaveValue(autoValue);
   });
 
-  test('Owner Portal can add and delete an unused catalog item', async ({ page }) => {
+  test('Owner Portal supports Overview, Branches, Staffs (with Phone + PIN), Dark theme, and Tamil toggle', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
-    await page.getByRole('button', { name: 'Stock', exact: true }).click();
-    await page.getByRole('button', { name: 'Items', exact: true }).click();
+
+    // Stock History tab sits directly next to Inventory
+    await expect(page.getByRole('button', { name: 'Inventory', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stock History', exact: true })).toBeVisible();
+
+    // Create a branch under Configuration -> Branches
+    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Branches', exact: true }).click();
+    await page.getByLabel(/Branch Name/i).fill('North Branch');
+    await page.getByRole('button', { name: 'Add Branch' }).click();
+    await expect(page.getByText('North Branch')).toBeVisible();
+
+    // Verify Staffs sub-tab sits under Configuration and add a staff member with Phone + PIN
+    await page.getByRole('button', { name: 'Staffs', exact: true }).click();
+    await page.getByPlaceholder('Staff name').fill('E2E Staff Ravi');
+    await page.getByPlaceholder('Phone number (login ID)').fill('9876543219');
+    await page.getByPlaceholder(/4\+ digit PIN/i).fill('4567');
+    await page.getByRole('button', { name: 'Add Member' }).click();
+    await expect(page.getByText('E2E Staff Ravi')).toBeVisible();
+    await expect(page.getByText('9876543219')).toBeVisible();
+
+    // Toggle Dark theme in Settings and back to Light
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.getByRole('button', { name: 'Light', exact: true }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+
+    // Open Overview (includes Reports & Insights) & switch period/views
+    await page.getByRole('button', { name: 'Overview', exact: true }).click();
+    await page.getByRole('button', { name: 'Daily', exact: true }).click();
+    await page.getByRole('button', { name: 'Insights', exact: true }).click();
+    await expect(page.getByText('Payment Mix')).toBeVisible();
+
+    // Switch Owner Portal to Tamil
+    await page.getByRole('button', { name: 'தமிழ்' }).click();
+    await expect(page.getByText('உரிமையாளர் தளம்')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'சரக்கு', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'அமைப்புகள்', exact: true })).toBeVisible();
+  });
+
+  test('Owner Portal can add and delete an unused catalog item under Inventory', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'EN' }).click();
+    await page.getByRole('button', { name: 'Owner', exact: true }).click();
+    await page.getByRole('button', { name: 'Inventory', exact: true }).click();
 
     await page.getByLabel(/Tamil Name/i).fill('சோதனை பொருள்');
     await page.getByRole('textbox', { name: 'English Name' }).fill('E2E Bench');
@@ -135,6 +168,14 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     }).last();
     await row.locator('button[title="Delete or archive item"]').click();
     await expect(page.getByText('E2E Bench')).toHaveCount(0);
+  });
+
+  test('mobile viewport renders bottom nav and sync button cleanly', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('navigation')).toBeVisible();
+    const syncBtn = page.locator('header button').last();
+    await expect(syncBtn).toBeVisible();
   });
 
   test('Platform Admin Portal renders all 6 screens and logs audit on plan creation', async ({ page }) => {

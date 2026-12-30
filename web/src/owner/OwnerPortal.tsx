@@ -3,6 +3,7 @@ import {
   Boxes,
   Building2,
   ClipboardCheck,
+  History,
   LayoutDashboard,
   Settings,
   ShieldCheck,
@@ -14,15 +15,16 @@ import { useRentalStore } from '../core/rentalStore';
 import { getOwnerStrings } from './ownerI18n';
 import { OwnerOverviewTab } from './OwnerOverviewTab';
 import { OwnerBranchesTab } from './OwnerBranchesTab';
-import { OwnerStockTab } from './OwnerStockTab';
+import { OwnerItemsTab } from './OwnerItemsTab';
+import { OwnerStockHistoryTab } from './OwnerStockHistoryTab';
 import { OwnerPricingTab } from './OwnerPricingTab';
 import { OwnerStaffTab } from './OwnerStaffTab';
 import { OwnerCorrectionsTab } from './OwnerCorrectionsTab';
 import { OwnerSettingsTab } from './OwnerSettingsTab';
 import type { ReportPeriod } from './OwnerReportsTab';
 
-type OwnerTab = 'overview' | 'stock' | 'corrections' | 'configuration' | 'settings';
-type ConfigSubTab = 'branches' | 'pricing' | 'staff';
+type OwnerTab = 'overview' | 'stock' | 'stock_history' | 'configuration' | 'settings';
+type ConfigSubTab = 'branches' | 'pricing' | 'staff' | 'corrections';
 
 export const OwnerPortal: React.FC = () => {
   const { lang } = useLanguage();
@@ -36,15 +38,20 @@ export const OwnerPortal: React.FC = () => {
   const tabs: Array<{ id: OwnerTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: s.tabs.overview, icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'stock', label: s.tabs.stock, icon: <Boxes className="w-4 h-4" /> },
-    { id: 'corrections', label: s.tabs.corrections, icon: <ClipboardCheck className="w-4 h-4" /> },
+    {
+      id: 'stock_history',
+      label: lang === 'ta' ? 'கையிருப்பு வரலாறு' : 'Stock History',
+      icon: <History className="w-4 h-4" />,
+    },
     { id: 'configuration', label: s.tabs.configuration, icon: <Settings className="w-4 h-4" /> },
     { id: 'settings', label: s.tabs.settings, icon: <SlidersHorizontal className="w-4 h-4" /> },
   ];
 
   const configSubTabs: Array<{ id: ConfigSubTab; label: string; icon: React.ReactNode }> = [
     { id: 'branches', label: s.tabs.branches, icon: <Building2 className="w-3.5 h-3.5" /> },
-    { id: 'pricing', label: s.tabs.pricing, icon: <Tags className="w-3.5 h-3.5" /> },
     { id: 'staff', label: s.tabs.staff, icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+    { id: 'pricing', label: s.tabs.pricing, icon: <Tags className="w-3.5 h-3.5" /> },
+    { id: 'corrections', label: s.tabs.corrections, icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -115,8 +122,8 @@ export const OwnerPortal: React.FC = () => {
       {activeTab === 'overview' && (
         <OwnerOverviewTab period={period} branchFilter={selectedBranchId} />
       )}
-      {activeTab === 'stock' && <OwnerStockTab />}
-      {activeTab === 'corrections' && <OwnerCorrectionsTab />}
+      {activeTab === 'stock' && <OwnerItemsTab />}
+      {activeTab === 'stock_history' && <OwnerStockHistoryTab />}
       {activeTab === 'settings' && <OwnerSettingsTab />}
 
       {activeTab === 'configuration' && (
@@ -145,6 +152,7 @@ export const OwnerPortal: React.FC = () => {
           {configTab === 'branches' && <OwnerBranchesTab />}
           {configTab === 'pricing' && <OwnerPricingTab />}
           {configTab === 'staff' && <OwnerStaffTab />}
+          {configTab === 'corrections' && <OwnerCorrectionsTab />}
         </div>
       )}
     </div>
