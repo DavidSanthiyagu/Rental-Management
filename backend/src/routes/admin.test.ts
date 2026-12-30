@@ -77,4 +77,47 @@ describe('adminRoutes RBAC & validation guards', () => {
     assert.equal(res.json().error, 'INVALID_BUSINESS_PAYLOAD');
     await app.close();
   });
+
+  it('guards PATCH and POST reset endpoints for platform_admin and validates reset reason', async () => {
+    const app = Fastify();
+    await app.register(adminRoutes);
+
+    const ownerToken = signSessionToken({
+      userId: 'usr_owner_1',
+      businessId: 'biz_1',
+      role: 'owner',
+    });
+
+    const patchForbidden = await app.inject({
+      method: 'PATCH',
+      url: '/admin/businesses/biz_1',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: { name: 'Hacked' },
+    });
+    assert.equal(patchForbidden.statusCode, 403);
+
+    const resetForbidden = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/reset',
+      headers: { Authorization: `Bearer ${ownerToken}` },
+      payload: { scope: 'transactions', reason: 'should fail' },
+    });
+    assert.equal(resetForbidden.statusCode, 403);
+
+    const adminToken = signSessionToken({
+      userId: 'usr_admin_1',
+      businessId: null,
+      role: 'platform_admin',
+    });
+    const resetBadReason = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/reset',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { scope: 'all', reason: 'no' },
+    });
+    assert.equal(resetBadReason.statusCode, 400);
+    assert.equal(resetBadReason.json().error, 'INVALID_RESET_PAYLOAD');
+
+    await app.close();
+  });
 });

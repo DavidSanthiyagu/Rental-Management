@@ -71,6 +71,7 @@ export interface LoginApiResponse {
   user: {
     id: string;
     businessId: string | null;
+    businessName?: string;
     branchId?: string;
     role: 'platform_admin' | 'owner' | 'staff';
     name: string;
@@ -263,4 +264,56 @@ export async function createAdminBusiness(
     },
     body: JSON.stringify(payload),
   });
+}
+
+export interface UpdateAdminBusinessPayload {
+  name?: string;
+  status?: 'active' | 'paused' | 'suspended';
+  planId?: string;
+  planName?: string;
+  subscriptionStatus?: 'trial' | 'active' | 'grace' | 'expired' | 'paused' | 'suspended';
+  validUntil?: string;
+  isComplimentary?: boolean;
+  isLifetime?: boolean;
+  reason?: string;
+}
+
+export async function updateAdminBusiness(
+  baseUrl: string,
+  token: string,
+  businessId: string,
+  payload: UpdateAdminBusinessPayload
+): Promise<AdminBusinessApiItem> {
+  const data = await fetchJson<{ business: AdminBusinessApiItem }>(
+    `${baseUrl}/admin/businesses/${encodeURIComponent(businessId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.business;
+}
+
+export async function resetAdminBusiness(
+  baseUrl: string,
+  token: string,
+  businessId: string,
+  scope: 'transactions' | 'all',
+  reason: string
+): Promise<void> {
+  await fetchJson<{ ok: boolean }>(
+    `${baseUrl}/admin/businesses/${encodeURIComponent(businessId)}/reset`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ scope, reason }),
+    }
+  );
 }

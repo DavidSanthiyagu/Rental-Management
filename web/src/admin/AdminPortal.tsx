@@ -7,14 +7,18 @@ import {
   CreditCard,
   History,
   Layers,
+  Pencil,
   Percent,
   Plus,
+  RotateCcw,
 } from 'lucide-react';
 import {
   createAdminBusiness,
   getApiBaseUrl,
   getApiToken,
   listAdminBusinesses,
+  resetAdminBusiness,
+  updateAdminBusiness,
   type AdminBusinessApiItem,
 } from '../core/apiClient';
 import type { SubscriptionState } from '../core/types';
@@ -49,9 +53,19 @@ export const AdminPortal: React.FC = () => {
   const [planTrialDays, setPlanTrialDays] = useState('30');
   const [planOfflineHours, setPlanOfflineHours] = useState('72');
 
-  // Business search / extend trial / onboard new business
+  // Business search / extend trial / onboard / edit / reset
   const [bizSearch, setBizSearch] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
+  const [editingBizId, setEditingBizId] = useState<string | null>(null);
+  const [editBizName, setEditBizName] = useState('');
+  const [editBizPlanId, setEditBizPlanId] = useState('');
+  const [editBizStatus, setEditBizStatus] = useState<SubscriptionState>('active');
+  const [editBizValidUntil, setEditBizValidUntil] = useState('');
+  const [editBizComp, setEditBizComp] = useState(false);
+  const [editBizLifetime, setEditBizLifetime] = useState(false);
+  const [resettingBizId, setResettingBizId] = useState<string | null>(null);
+  const [resetScope, setResetScope] = useState<'transactions' | 'all'>('transactions');
+  const [resetReason, setResetReason] = useState('');
   const [newBizName, setNewBizName] = useState('');
   const [newOwnerName, setNewOwnerName] = useState('');
   const [newOwnerPhone, setNewOwnerPhone] = useState('');
@@ -233,6 +247,130 @@ export const AdminPortal: React.FC = () => {
       reason: 'Created configurable plan',
     });
     setPlanName('');
+  };
+
+  const startEditBusiness = (biz: AdminBusiness) => {
+    setResettingBizId(null);
+    setEditingBizId(biz.id);
+    setEditBizName(biz.name);
+    setEditBizPlanId(biz.planId);
+    setEditBizStatus(biz.subscriptionStatus);
+    setEditBizValidUntil(biz.validUntil.slice(0, 10));
+    setEditBizComp(biz.isComplimentary);
+    setEditBizLifetime(biz.isLifetime);
+    setBizNotice(null);
+  };
+
+  const handleSaveEditBusiness = async (biz: AdminBusiness) => {
+    const reason = overrideReason.trim() || 'Modified business settings from Admin Portal';
+    const chosenPlan = plans.find((p) => p.id === editBizPlanId);
+    const isoValidUntil = editBizValidUntil
+      ? new Date(`${editBizValidUntil}T23:59:59.000Z`).toISOString()
+      : biz.validUntil;
+
+    setBizSaving(true);
+    setBizNotice(null);
+    try {
+      if (canSyncCloud && apiBaseUrl && apiToken) {
+        const updated = await updateAdminBusiness(apiBaseUrl, apiToken, biz.id, {
+          name: editBizName.trim() || biz.name,
+          planId: editBizPlanId || biz.planId,
+          planName: chosenPlan?.name,
+          subscriptionStatus: editBizStatus,
+          validUntil: isoValidUntil,
+          isComplimentary: editBizComp,
+          isLifetime: editBizLifetime,
+          reason,
+        });
+        setBusinesses((prev) => prev.map((b) => (b.id === biz.id ? mapApiBiz(updated) : b)));
+        setBizNotice({ kind: 'ok', text: `Updated "${updated.name}" in cloud DB.` });
+      } else {
+        setBusinesses((prev) =>
+          prev.map((b) =>
+            b.id === biz.id
+              ? {
+                  ...b,
+                  name: editBizName.trim() || b.name,
+                  planId: editBizPlanId || b.planId,
+                  subscriptionStatus: editBizStatus,
+                  validUntil: isoValidUntil,
+                  isComplimentary: editBizComp,
+                  isLifetime: editBizLifetime,
+                }
+              : b
+          )
+        );
+        setBizNotice({ kind: 'warn', text: `Updated "${editBizName.trim() || biz.name}" locally.` });
+      }
+
+      logAudit({
+        entityType: 'business',
+        entityId: biz.id,
+        action: 'update_business',
+        oldValue: `${biz.name} (${biz.subscriptionStatus}, ${biz.validUntil.slice(0, 10)})`,
+        newValue: `${editBizName.trim() || biz.name} (${editBizStatus}, ${isoValidUntil.slice(0, 10)})`,
+        reason,
+      });
+      setEditingBizId(null);
+      setOverrideReason('');
+    } catch {
+      setBizNotice({ kind: 'err', text: 'Failed to update business in cloud DB.' });
+    } finally {
+      setBizSaving(false);
+    }
+  };
+
+  const handleConfirmResetBusiness = async (biz: AdminBusiness) => {
+    const cleanReason = resetReason.trim();
+    if (cleanReason.length < 5) {
+      setBizNotice({ kind: 'err', text: 'Enter a reason (at least 5 characters) before resetting.' });
+      return;
+    }
+
+    setBizSaving(true);
+    setBizNotice(null);
+    try {
+      if (canSyncCloud && apiBaseUrl && apiToken) {
+        await resetAdminBusiness(apiBaseUrl, apiToken, biz.id, resetScope, cleanReason);
+        setBizNotice({
+          kind: 'ok',
+          text:
+            resetScope === 'all'
+              ? `Full reset completed for "${biz.name}". Owner login is preserved.`
+              : `Transaction data cleared for "${biz.name}".`,
+        });
+      } else {
+        setBizNotice({
+          kind: 'warn',
+          text: `Reset recorded locally (${resetScope}) — log in as real Platform Admin to reset Neon DB.`,
+        });
+      }
+
+      if (resetScope === 'all') {
+        setBusinesses((prev) =>
+          prev.map((b) => (b.id === biz.id ? { ...b, activeUsers: 1, syncFailures: 0 } : b))
+        );
+      } else {
+        setBusinesses((prev) =>
+          prev.map((b) => (b.id === biz.id ? { ...b, syncFailures: 0 } : b))
+        );
+      }
+
+      logAudit({
+        entityType: 'business',
+        entityId: biz.id,
+        action: 'reset_business',
+        oldValue: `scope=${resetScope}`,
+        newValue: 'cleared',
+        reason: cleanReason,
+      });
+      setResettingBizId(null);
+      setResetReason('');
+    } catch {
+      setBizNotice({ kind: 'err', text: 'Failed to reset business data in cloud DB.' });
+    } finally {
+      setBizSaving(false);
+    }
   };
 
   const handleExtendTrial = (biz: AdminBusiness, days: number) => {
@@ -638,7 +776,154 @@ export const AdminPortal: React.FC = () => {
                   >
                     {biz.isComplimentary ? 'Revoke Complimentary' : 'Grant Complimentary'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => startEditBusiness(biz)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBizId(null);
+                      setResettingBizId(resettingBizId === biz.id ? null : biz.id);
+                      setResetScope('transactions');
+                      setResetReason('');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Data
+                  </button>
                 </div>
+
+                {editingBizId === biz.id && (
+                  <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+                    <div className="text-xs font-bold text-indigo-900">Edit Business &amp; Plan</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={editBizName}
+                        onChange={(e) => setEditBizName(e.target.value)}
+                        placeholder="Business name"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      />
+                      <select
+                        value={editBizPlanId}
+                        onChange={(e) => setEditBizPlanId(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      >
+                        {plans.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={editBizStatus}
+                        onChange={(e) => setEditBizStatus(e.target.value as SubscriptionState)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      >
+                        {(['trial', 'active', 'grace', 'expired', 'paused', 'suspended'] as const).map(
+                          (st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          )
+                        )}
+                      </select>
+                      <input
+                        type="date"
+                        value={editBizValidUntil}
+                        onChange={(e) => setEditBizValidUntil(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={editBizComp}
+                          onChange={(e) => setEditBizComp(e.target.checked)}
+                        />
+                        Complimentary
+                      </label>
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={editBizLifetime}
+                          onChange={(e) => setEditBizLifetime(e.target.checked)}
+                        />
+                        Lifetime
+                      </label>
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={bizSaving}
+                        onClick={() => void handleSaveEditBusiness(biz)}
+                        className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+                      >
+                        Save Changes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingBizId(null)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {resettingBizId === biz.id && (
+                  <div className="mt-2 rounded-xl border border-red-200 bg-red-50/70 p-3 space-y-2">
+                    <div className="text-xs font-bold text-red-900">
+                      Reset Data for {biz.name}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={resetScope}
+                        onChange={(e) => setResetScope(e.target.value as 'transactions' | 'all')}
+                        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs"
+                      >
+                        <option value="transactions">
+                          Transactions only (rentals, returns, payments, customers)
+                        </option>
+                        <option value="all">
+                          Full reset (also products &amp; staff; keep Owner login)
+                        </option>
+                      </select>
+                      <input
+                        type="text"
+                        value={resetReason}
+                        onChange={(e) => setResetReason(e.target.value)}
+                        placeholder="Mandatory reason (min 5 chars)..."
+                        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={bizSaving}
+                        onClick={() => void handleConfirmResetBusiness(biz)}
+                        className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        Confirm Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setResettingBizId(null)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

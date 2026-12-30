@@ -133,10 +133,8 @@ export default function App() {
             {isAdmin
               ? 'Platform Admin'
               : isOwner
-              ? lang === 'ta'
-                ? 'உரிமையாளர் தளம்'
-                : 'Owner Portal'
-              : t.appName}
+              ? user?.businessName || (lang === 'ta' ? 'உரிமையாளர் தளம்' : 'Owner Portal')
+              : user?.businessName || t.appName}
           </div>
           <div
             className={`flex items-center gap-1.5 text-[11px] mt-0.5 ${
@@ -145,9 +143,9 @@ export default function App() {
           >
             {isWide ? (
               isOnline ? (
-                <Wifi className="w-3 h-3" />
+                <Wifi className="w-3 h-3 shrink-0" />
               ) : (
-                <WifiOff className="w-3 h-3" />
+                <WifiOff className="w-3 h-3 shrink-0" />
               )
             ) : (
               <span
@@ -156,8 +154,11 @@ export default function App() {
                 }`}
               />
             )}
-            <span>{isOnline ? t.online : t.offline}</span>
-            {queuedSyncCount > 0 && <span>• {t.syncQueued(queuedSyncCount)}</span>}
+            <span className="truncate">
+              {user ? `${user.name} · ` : ''}
+              {isOnline ? t.online : t.offline}
+            </span>
+            {queuedSyncCount > 0 && <span className="shrink-0">• {t.syncQueued(queuedSyncCount)}</span>}
           </div>
         </button>
 

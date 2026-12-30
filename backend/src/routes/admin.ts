@@ -22,6 +22,25 @@ const createBusinessSchema = z.object({
   preferredLang: z.enum(['ta', 'en']).default('ta'),
 });
 
+const updateBusinessSchema = z.object({
+  name: z.string().min(2).optional(),
+  status: z.enum(['active', 'paused', 'suspended']).optional(),
+  planId: z.string().min(1).optional(),
+  planName: z.string().optional(),
+  subscriptionStatus: z
+    .enum(['trial', 'active', 'grace', 'expired', 'paused', 'suspended'])
+    .optional(),
+  validUntil: z.string().min(4).optional(),
+  isComplimentary: z.boolean().optional(),
+  isLifetime: z.boolean().optional(),
+  reason: z.string().min(3).default('Updated by platform admin'),
+});
+
+const resetBusinessSchema = z.object({
+  scope: z.enum(['transactions', 'all']).default('transactions'),
+  reason: z.string().min(5),
+});
+
 export async function adminRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
@@ -177,6 +196,208 @@ export async function adminRoutes(app: FastifyInstance) {
           branchId,
         },
       });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
+   * Modifies a business's profile, plan, subscription status, validity date, or flags (audited).
+   */
+  app.patch('/admin/businesses/:businessId', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const { businessId } = request.params as { businessId: string };
+    const parsed = updateBusinessSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: 'INVALID_UPDATE_PAYLOAD', details: parsed.error.flatten() });
+    }
+
+    const data = parsed.data;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      if (data.name !== undefined || data.status !== undefined) {
+        await client.query(
+          `UPDATE businesses SET
+             name = COALESCE($2, name),
+             status = COALESCE($3, status)
+           WHERE id = $1`,
+          [businessId, data.name?.trim() ?? null, data.status ?? null]
+        );
+      }
+
+      if (data.planId) {
+        await client.query(
+          `INSERT INTO subscription_plans (id, name, billing_cycle, custom_duration_days, price, default_trial_days)
+           VALUES ($1, $2, 'trial', 30, 0, 30)
+           ON CONFLICT (id) DO NOTHING`,
+          [data.planId, data.planName ?? data.planId]
+        );
+      }
+
+      if (
+        data.planId !== undefined ||
+        data.subscriptionStatus !== undefined ||
+        data.validUntil !== undefined ||
+        data.isComplimentary !== undefined ||
+        data.isLifetime !== undefined
+      ) {
+        await client.query(
+          `UPDATE business_subscriptions SET
+             plan_id = COALESCE($2, plan_id),
+             status = COALESCE($3, status),
+             valid_until = COALESCE($4::timestamptz, valid_until),
+             is_complimentary = COALESCE($5, is_complimentary),
+             is_lifetime = COALESCE($6, is_lifetime),
+             version = version + 1,
+             updated_at = now()
+           WHERE business_id = $1`,
+          [
+            businessId,
+            data.planId ?? null,
+            data.subscriptionStatus ?? null,
+            data.validUntil ?? null,
+            data.isComplimentary ?? null,
+            data.isLifetime ?? null,
+          ]
+        );
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'business', $5, 'update_business', $6, $7)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          businessId,
+          data.reason,
+          JSON.stringify(data),
+        ]
+      );
+
+      const updated = await client.query(
+        `SELECT
+          b.id,
+          b.name,
+          b.status,
+          (SELECT COUNT(*)::int FROM branches br WHERE br.business_id = b.id) AS branch_count,
+          (SELECT COUNT(*)::int FROM devices d WHERE d.business_id = b.id AND d.is_active) AS device_count,
+          (SELECT COUNT(*)::int FROM users u WHERE u.business_id = b.id AND u.status = 'active') AS active_users,
+          (SELECT MAX(d.last_sync_at) FROM devices d WHERE d.business_id = b.id) AS last_sync_at,
+          bs.plan_id,
+          sp.name AS plan_name,
+          bs.status AS subscription_status,
+          bs.is_complimentary,
+          bs.is_lifetime,
+          bs.valid_until
+        FROM businesses b
+        LEFT JOIN business_subscriptions bs ON bs.business_id = b.id
+        LEFT JOIN subscription_plans sp ON sp.id = bs.plan_id
+        WHERE b.id = $1`,
+        [businessId]
+      );
+
+      await client.query('COMMIT');
+      if (updated.rowCount === 0) {
+        return reply.code(404).send({ error: 'BUSINESS_NOT_FOUND' });
+      }
+      return { business: updated.rows[0] };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
+   * Resets a business's operational data (transactions only, or full wipe keeping Owner login).
+   * Every reset is mandatory-reason audited.
+   */
+  app.post('/admin/businesses/:businessId/reset', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const { businessId } = request.params as { businessId: string };
+    const parsed = resetBusinessSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: 'INVALID_RESET_PAYLOAD', details: parsed.error.flatten() });
+    }
+
+    const { scope, reason } = parsed.data;
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      // Clear transaction-level tables in FK-safe order
+      await client.query(
+        `DELETE FROM rental_returns WHERE rental_id IN (SELECT id FROM rentals WHERE business_id = $1)`,
+        [businessId]
+      );
+      await client.query(
+        `DELETE FROM rental_items WHERE rental_id IN (SELECT id FROM rentals WHERE business_id = $1)`,
+        [businessId]
+      );
+      await client.query(`DELETE FROM order_adjustments WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM payments WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM stock_movements WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM rentals WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM customers WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM sync_conflicts WHERE business_id = $1`, [businessId]);
+      await client.query(`DELETE FROM processed_sync_ops WHERE business_id = $1`, [businessId]);
+      await client.query(
+        `UPDATE device_stock_allocations SET used_qty = 0, updated_at = now() WHERE business_id = $1`,
+        [businessId]
+      );
+
+      if (scope === 'all') {
+        await client.query(`DELETE FROM device_stock_allocations WHERE business_id = $1`, [
+          businessId,
+        ]);
+        await client.query(`DELETE FROM products WHERE business_id = $1`, [businessId]);
+        // Remove non-owner staff permissions & accounts, keeping Owner login intact
+        await client.query(
+          `DELETE FROM user_permissions
+           WHERE user_id IN (SELECT id FROM users WHERE business_id = $1 AND role = 'staff')`,
+          [businessId]
+        );
+        await client.query(`DELETE FROM users WHERE business_id = $1 AND role = 'staff'`, [
+          businessId,
+        ]);
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'business', $5, 'reset_business', $6, $7)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          businessId,
+          reason,
+          JSON.stringify({ scope }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return { ok: true, businessId, scope };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
