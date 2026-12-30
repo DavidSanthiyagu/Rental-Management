@@ -41,6 +41,26 @@ const resetBusinessSchema = z.object({
   reason: z.string().min(5),
 });
 
+const businessNoticeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('renewal_notice'),
+    message: z.string().min(2).max(500),
+  }),
+  z.object({
+    kind: z.literal('clear_notice'),
+  }),
+  z.object({
+    kind: z.literal('payment_qr'),
+    amount: z.number().min(0),
+    upiId: z.string().optional(),
+    qrImageUrl: z.string().optional(),
+    message: z.string().max(500).optional(),
+  }),
+  z.object({
+    kind: z.literal('clear_payment_qr'),
+  }),
+]);
+
 export async function adminRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
@@ -68,7 +88,9 @@ export async function adminRoutes(app: FastifyInstance) {
         bs.status AS subscription_status,
         bs.is_complimentary,
         bs.is_lifetime,
-        bs.valid_until
+        bs.valid_until,
+        bs.entitlements_override_json,
+        sp.billing_cycle
       FROM businesses b
       LEFT JOIN business_subscriptions bs ON bs.business_id = b.id
       LEFT JOIN subscription_plans sp ON sp.id = bs.plan_id
@@ -398,6 +420,97 @@ export async function adminRoutes(app: FastifyInstance) {
 
       await client.query('COMMIT');
       return { ok: true, businessId, scope };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
+   * Sends a custom renewal notification or pushes a payment QR lock to a business (audited).
+   * Stored in `business_subscriptions.entitlements_override_json` (no migration needed).
+   */
+  app.post('/admin/businesses/:businessId/control', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const { businessId } = request.params as { businessId: string };
+    const parsed = businessNoticeSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: 'INVALID_CONTROL_PAYLOAD', details: parsed.error.flatten() });
+    }
+
+    const data = parsed.data;
+    const nowIso = new Date().toISOString();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      const subRes = await client.query<{
+        id: string;
+        entitlements_override_json: Record<string, unknown> | null;
+      }>(
+        `SELECT id, entitlements_override_json FROM business_subscriptions WHERE business_id = $1 LIMIT 1`,
+        [businessId]
+      );
+      if (subRes.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return reply.code(404).send({ error: 'SUBSCRIPTION_NOT_FOUND' });
+      }
+
+      const current = { ...(subRes.rows[0].entitlements_override_json ?? {}) };
+      if (data.kind === 'renewal_notice') {
+        current.__notice = { message: data.message.trim(), sentAt: nowIso };
+      } else if (data.kind === 'clear_notice') {
+        delete current.__notice;
+      } else if (data.kind === 'payment_qr') {
+        current.__paymentQr = {
+          active: true,
+          amount: data.amount,
+          upiId: data.upiId?.trim() || '',
+          qrImageUrl: data.qrImageUrl || '',
+          message: data.message?.trim() || 'Renewal payment due. Please complete payment to continue.',
+          sentAt: nowIso,
+        };
+      } else if (data.kind === 'clear_payment_qr') {
+        delete current.__paymentQr;
+      }
+
+      await client.query(
+        `UPDATE business_subscriptions
+         SET entitlements_override_json = $2::jsonb, version = version + 1, updated_at = now()
+         WHERE business_id = $1`,
+        [businessId, JSON.stringify(current)]
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'business_control', $5, $6, $7, $8)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          businessId,
+          data.kind,
+          data.kind === 'renewal_notice' ? data.message : data.kind,
+          JSON.stringify(data),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        ok: true,
+        businessId,
+        notice: current.__notice ?? null,
+        paymentQr: current.__paymentQr ?? null,
+      };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

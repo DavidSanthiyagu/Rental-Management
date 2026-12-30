@@ -14,6 +14,7 @@ import {
   toggleOwnerBranchActive,
   upsertOwnerBranch,
   upsertOwnerProduct,
+  type TenantControlState,
 } from './apiClient';
 import { verifyEntitlementToken } from './cryptoVerifier';
 import { evaluateEntitlement } from './entitlementGuard';
@@ -495,6 +496,8 @@ interface RentalStoreValue {
   isOnline: boolean;
   syncing: boolean;
   lastSyncError: string | null;
+  tenantControl: TenantControlState | null;
+  dismissTenantNotice: () => Promise<void>;
   storagePersisted: boolean;
   lastSuccessfulSyncAt: string | null;
   branches: BranchRecord[];
@@ -562,6 +565,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [syncing, setSyncing] = useState(false);
   const syncInFlightRef = useRef(false);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [tenantControl, setTenantControl] = useState<TenantControlState | null>(null);
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchRecord[]>([]);
@@ -660,6 +664,17 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setEntitlement(updatedEnt);
       setEntitlementDecision(decision);
     }
+
+    const tcMeta = await db.syncMetadata.get('tenant_control');
+    if (tcMeta?.value) {
+      try {
+        setTenantControl(JSON.parse(tcMeta.value) as TenantControlState);
+      } catch {
+        setTenantControl(null);
+      }
+    } else {
+      setTenantControl(null);
+    }
   }, []);
 
   const activeBusinessId = user?.businessId ?? DEMO_BUSINESS_ID;
@@ -742,6 +757,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const createRental = useCallback(
     async (input: CreateRentalInput): Promise<RentalOrder> => {
+      if (user?.role === 'staff' && user.permissions?.canGiveRent === false) {
+        throw new Error('PERMISSION_DENIED_GIVE_RENT');
+      }
       if (entitlementDecision && !entitlementDecision.canCreateNewRental) {
         throw new Error('NEW_RENTAL_BLOCKED_BY_SUBSCRIPTION');
       }
@@ -934,6 +952,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
   /** Always allowed even after subscription grace expiry (non-destructive enforcement). */
   const processReturn = useCallback(
     async (input: ProcessReturnInput): Promise<void> => {
+      if (user?.role === 'staff' && user.permissions?.canReturn === false) {
+        throw new Error('PERMISSION_DENIED_RETURN');
+      }
       const nowIso = new Date().toISOString();
       const damagePhotoBlobId = input.damagePhoto ? uuid() : undefined;
 
@@ -1650,6 +1671,13 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               value: String(pullRes.serverSeq),
             });
 
+            if (pullRes.tenantControl) {
+              await db.syncMetadata.put({
+                key: 'tenant_control',
+                value: JSON.stringify(pullRes.tenantControl),
+              });
+            }
+
             if (sigValid && entRes) {
               const serverEnt = entRes.entitlement;
               await db.cachedEntitlements.put({
@@ -1791,11 +1819,20 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, [rentals, payments, outbox, returns]);
 
+  const dismissTenantNotice = useCallback(async () => {
+    if (!tenantControl) return;
+    const next = { ...tenantControl, notice: null };
+    setTenantControl(next);
+    await db.syncMetadata.put({ key: 'tenant_control', value: JSON.stringify(next) });
+  }, [tenantControl]);
+
   const value: RentalStoreValue = {
     ready,
     isOnline,
     syncing,
     lastSyncError,
+    tenantControl,
+    dismissTenantNotice,
     storagePersisted,
     lastSuccessfulSyncAt,
     branches,

@@ -35,6 +35,8 @@ export default function App() {
     rentals,
     outbox,
     entitlementDecision,
+    tenantControl,
+    dismissTenantNotice,
     syncNow,
   } = useRentalStore();
   const hasSyncError =
@@ -86,6 +88,92 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 font-semibold">
         {t.appName}...
+      </div>
+    );
+  }
+
+  // Enforce Platform Admin force-stop or payment QR lock for Owner & Staff users
+  const isTenantUser = user && user.role !== 'platform_admin';
+  if (isTenantUser && tenantControl?.status === 'suspended') {
+    return (
+      <div className="min-h-dvh bg-slate-900 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-white p-6 text-center shadow-2xl space-y-4">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+          <h1 className="text-xl font-extrabold text-slate-900">
+            {lang === 'ta' ? 'செயலி அணுகல் நிறுத்தப்பட்டுள்ளது' : 'App Access Stopped'}
+          </h1>
+          <p className="text-sm text-slate-600">
+            {lang === 'ta'
+              ? 'தயவுசெய்து நிர்வாகியைத் தொடர்பு கொள்ளவும்.'
+              : 'Please connect with administrator to restore access.'}
+          </p>
+          <div className="flex flex-col gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              className="rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white"
+            >
+              {lang === 'ta' ? 'நிலையைச் சரிபார்' : 'Check Status'}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl border border-slate-300 py-2.5 text-sm font-bold text-slate-700"
+            >
+              {lang === 'ta' ? 'வெளியேறு' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isTenantUser && tenantControl?.paymentQr?.active) {
+    const qr = tenantControl.paymentQr;
+    return (
+      <div className="min-h-dvh bg-indigo-950 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-white p-6 text-center shadow-2xl space-y-4">
+          <h1 className="text-xl font-extrabold text-slate-900">
+            {lang === 'ta' ? 'புதுப்பித்தல் கட்டணம் செலுத்தவும்' : 'Renewal Payment Required'}
+          </h1>
+          <p className="text-sm text-slate-600">
+            {qr.message ||
+              (lang === 'ta'
+                ? 'தொடர கீழே உள்ள QR குறியீட்டைப் பயன்படுத்தி கட்டணம் செலுத்தவும்.'
+                : 'Please complete the payment below to continue using the app.')}
+          </p>
+          <div className="text-3xl font-extrabold text-indigo-700">₹{qr.amount}</div>
+          {qr.qrImageUrl && (
+            <img
+              src={qr.qrImageUrl}
+              alt="Payment QR"
+              className="mx-auto w-52 h-52 object-contain rounded-2xl border border-slate-200 p-2 bg-white"
+            />
+          )}
+          {qr.upiId && (
+            <div className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-800">
+              UPI ID: {qr.upiId}
+            </div>
+          )}
+          <div className="flex flex-col gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              className="rounded-xl bg-indigo-700 py-2.5 text-sm font-bold text-white"
+            >
+              {lang === 'ta' ? 'கட்டணம் சரிபார்' : 'I Have Paid — Check Status'}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl border border-slate-300 py-2.5 text-sm font-bold text-slate-700"
+            >
+              {lang === 'ta' ? 'வெளியேறு' : 'Sign Out'}
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -256,6 +344,20 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {/* Admin Renewal Notification Banner */}
+      {isTenantUser && tenantControl?.notice?.message && (
+        <div className="bg-indigo-50 border-b border-indigo-200 px-4 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-3">
+          <div className="font-semibold">{tenantControl.notice.message}</div>
+          <button
+            type="button"
+            onClick={() => void dismissTenantNotice()}
+            className="shrink-0 rounded-lg bg-indigo-700 px-2 py-1 text-[11px] font-bold text-white"
+          >
+            {lang === 'ta' ? 'சரி' : 'OK'}
+          </button>
+        </div>
+      )}
 
       {/* Non-technical entitlement / offline warnings */}
       {entitlementDecision?.showGraceWarning && (

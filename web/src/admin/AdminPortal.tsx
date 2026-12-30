@@ -1,15 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
   Archive,
+  ArrowLeft,
   BarChart3,
+  Bell,
   Building2,
   CheckCircle2,
   CreditCard,
+  Eye,
   History,
   Layers,
+  OctagonX,
   Pencil,
   Percent,
   Plus,
+  QrCode,
   RotateCcw,
 } from 'lucide-react';
 import {
@@ -18,6 +23,7 @@ import {
   getApiToken,
   listAdminBusinesses,
   resetAdminBusiness,
+  sendAdminBusinessControl,
   updateAdminBusiness,
   type AdminBusinessApiItem,
 } from '../core/apiClient';
@@ -74,6 +80,13 @@ export const AdminPortal: React.FC = () => {
   const [newBizTrialDays, setNewBizTrialDays] = useState('30');
   const [bizSaving, setBizSaving] = useState(false);
   const [bizNotice, setBizNotice] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+  const [selectedBizId, setSelectedBizId] = useState<string | null>(null);
+  const [notifyMsg, setNotifyMsg] = useState('');
+  const [qrAmount, setQrAmount] = useState('999');
+  const [qrUpiId, setQrUpiId] = useState('');
+  const [qrMessage, setQrMessage] = useState('Renewal payment due. Please scan QR and pay to continue.');
+  const [qrImageUrl, setQrImageUrl] = useState('');
+  const [stopReason, setStopReason] = useState('');
 
   const apiBaseUrl = getApiBaseUrl();
   const apiToken = getApiToken();
@@ -93,6 +106,10 @@ export const AdminPortal: React.FC = () => {
     lastSyncAt: b.last_sync_at ?? new Date().toISOString(),
     syncFailures: 0,
     appVersion: '0.1.0-pwa',
+    createdAt: b.created_at,
+    billingCycle: b.billing_cycle ?? 'monthly',
+    notice: b.entitlements_override_json?.__notice ?? null,
+    paymentQr: b.entitlements_override_json?.__paymentQr ?? null,
   });
 
   useEffect(() => {
@@ -626,7 +643,366 @@ export const AdminPortal: React.FC = () => {
       )}
 
       {/* 2. BUSINESSES */}
-      {activeTab === 'businesses' && (
+      {activeTab === 'businesses' && selectedBizId && (() => {
+        const biz = businesses.find((b) => b.id === selectedBizId);
+        if (!biz) return null;
+        const plan = plans.find((p) => p.id === biz.planId);
+        const isStopped = biz.subscriptionStatus === 'suspended';
+
+        const handlePushRenewalNotice = async () => {
+          const msg =
+            notifyMsg.trim() ||
+            `Reminder: Your ${plan?.name ?? 'plan'} renewal is due on ${biz.validUntil.slice(0, 10)}. Please renew to avoid interruption.`;
+          setBizSaving(true);
+          setBizNotice(null);
+          try {
+            if (canSyncCloud && apiBaseUrl && apiToken) {
+              const res = await sendAdminBusinessControl(apiBaseUrl, apiToken, biz.id, {
+                kind: 'renewal_notice',
+                message: msg,
+              });
+              setBusinesses((prev) =>
+                prev.map((x) => (x.id === biz.id ? { ...x, notice: res.notice } : x))
+              );
+              setBizNotice({ kind: 'ok', text: 'Renewal notification pushed to customer app.' });
+            } else {
+              setBusinesses((prev) =>
+                prev.map((x) =>
+                  x.id === biz.id
+                    ? { ...x, notice: { message: msg, sentAt: new Date().toISOString() } }
+                    : x
+                )
+              );
+              setBizNotice({ kind: 'warn', text: 'Notification saved locally (demo mode).' });
+            }
+            logAudit({
+              entityType: 'business_control',
+              entityId: biz.id,
+              action: 'renewal_notice',
+              oldValue: '—',
+              newValue: msg,
+              reason: 'Pushed renewal reminder',
+            });
+            setNotifyMsg('');
+          } catch {
+            setBizNotice({ kind: 'err', text: 'Failed to push renewal notification.' });
+          } finally {
+            setBizSaving(false);
+          }
+        };
+
+        const handlePushPaymentQr = async (clear = false) => {
+          setBizSaving(true);
+          setBizNotice(null);
+          try {
+            if (clear) {
+              if (canSyncCloud && apiBaseUrl && apiToken) {
+                await sendAdminBusinessControl(apiBaseUrl, apiToken, biz.id, {
+                  kind: 'clear_payment_qr',
+                });
+              }
+              setBusinesses((prev) =>
+                prev.map((x) => (x.id === biz.id ? { ...x, paymentQr: null } : x))
+              );
+              logAudit({
+                entityType: 'business_control',
+                entityId: biz.id,
+                action: 'clear_payment_qr',
+                oldValue: 'locked',
+                newValue: 'unlocked',
+                reason: 'Admin cleared payment QR lock',
+              });
+              setBizNotice({ kind: 'ok', text: 'Payment QR lock cleared. Customer app unlocked.' });
+              return;
+            }
+
+            const amt = Math.max(0, Number(qrAmount) || 0);
+            const payload = {
+              kind: 'payment_qr' as const,
+              amount: amt,
+              upiId: qrUpiId.trim(),
+              qrImageUrl,
+              message: qrMessage.trim(),
+            };
+            if (canSyncCloud && apiBaseUrl && apiToken) {
+              const res = await sendAdminBusinessControl(apiBaseUrl, apiToken, biz.id, payload);
+              setBusinesses((prev) =>
+                prev.map((x) => (x.id === biz.id ? { ...x, paymentQr: res.paymentQr } : x))
+              );
+              setBizNotice({
+                kind: 'ok',
+                text: 'Payment QR pushed! Customer UI is locked until payment is cleared.',
+              });
+            } else {
+              setBusinesses((prev) =>
+                prev.map((x) =>
+                  x.id === biz.id
+                    ? {
+                        ...x,
+                        paymentQr: {
+                          active: true,
+                          amount: amt,
+                          upiId: qrUpiId.trim(),
+                          qrImageUrl,
+                          message: qrMessage.trim(),
+                          sentAt: new Date().toISOString(),
+                        },
+                      }
+                    : x
+                )
+              );
+              setBizNotice({ kind: 'warn', text: 'Payment QR lock saved locally (demo mode).' });
+            }
+            logAudit({
+              entityType: 'business_control',
+              entityId: biz.id,
+              action: 'payment_qr',
+              oldValue: 'unlocked',
+              newValue: `₹${amt} QR lock`,
+              reason: qrMessage.trim() || 'Renewal payment due',
+            });
+          } catch {
+            setBizNotice({ kind: 'err', text: 'Failed to push payment QR lock.' });
+          } finally {
+            setBizSaving(false);
+          }
+        };
+
+        const handleToggleStopApp = async () => {
+          const nextStatus = isStopped ? 'active' : 'suspended';
+          const reason = stopReason.trim() || (isStopped ? 'Restored by admin' : 'Force stopped by admin');
+          setBizSaving(true);
+          setBizNotice(null);
+          try {
+            if (canSyncCloud && apiBaseUrl && apiToken) {
+              const updated = await updateAdminBusiness(apiBaseUrl, apiToken, biz.id, {
+                status: nextStatus,
+                subscriptionStatus: nextStatus,
+                reason,
+              });
+              setBusinesses((prev) => prev.map((x) => (x.id === biz.id ? mapApiBiz(updated) : x)));
+            } else {
+              setBusinesses((prev) =>
+                prev.map((x) => (x.id === biz.id ? { ...x, subscriptionStatus: nextStatus } : x))
+              );
+            }
+            logAudit({
+              entityType: 'business',
+              entityId: biz.id,
+              action: isStopped ? 'restore_app' : 'force_stop_app',
+              oldValue: biz.subscriptionStatus,
+              newValue: nextStatus,
+              reason,
+            });
+            setBizNotice({
+              kind: isStopped ? 'ok' : 'err',
+              text: isStopped
+                ? 'App access restored for this business.'
+                : 'App access STOPPED. Users will see: "Please connect with administrator".',
+            });
+            setStopReason('');
+          } catch {
+            setBizNotice({ kind: 'err', text: 'Failed to update app access status.' });
+          } finally {
+            setBizSaving(false);
+          }
+        };
+
+        return (
+          <div className="space-y-4">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBizId(null);
+                setBizNotice(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Businesses
+            </button>
+
+            {bizNotice && (
+              <div
+                className={`rounded-xl px-3 py-2 text-xs font-medium border ${
+                  bizNotice.kind === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : bizNotice.kind === 'err'
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                {bizNotice.text}
+              </div>
+            )}
+
+            {/* Business Summary */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">
+                    {biz.name} <span className="text-xs font-normal text-slate-400">({biz.id})</span>
+                  </h2>
+                  <div className="text-xs text-slate-600 mt-1 space-y-0.5">
+                    <div>
+                      Customer since:{' '}
+                      <strong>
+                        {biz.createdAt ? new Date(biz.createdAt).toLocaleDateString() : '—'}
+                      </strong>
+                    </div>
+                    <div>
+                      Plan: <strong>{plan?.name ?? biz.planId}</strong> · Renewal cycle:{' '}
+                      <strong className="uppercase">{biz.billingCycle ?? plan?.billingCycle ?? 'monthly'}</strong> ·
+                      Valid until: <strong>{biz.validUntil.slice(0, 10)}</strong>
+                    </div>
+                    <div>
+                      {biz.branchCount} branches · {biz.deviceCount} devices · {biz.activeUsers} users
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
+                    isStopped ? 'bg-red-100 text-red-800' : 'bg-indigo-50 text-indigo-800'
+                  }`}
+                >
+                  {isStopped ? 'STOPPED' : biz.isComplimentary ? 'Complimentary' : biz.subscriptionStatus}
+                </span>
+              </div>
+            </div>
+
+            {/* Push Renewal Notification */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-indigo-700" />
+                Push Renewal Notification
+              </h3>
+              {biz.notice?.message && (
+                <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-xs text-indigo-900">
+                  Active notice: <strong>{biz.notice.message}</strong>
+                </div>
+              )}
+              <textarea
+                rows={2}
+                value={notifyMsg}
+                onChange={(e) => setNotifyMsg(e.target.value)}
+                placeholder="Write a custom renewal reminder message..."
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                disabled={bizSaving}
+                onClick={() => void handlePushRenewalNotice()}
+                className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
+              >
+                Send Notification
+              </button>
+            </div>
+
+            {/* Push Payment QR Code (Lock Until Paid) */}
+            <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <QrCode className="w-4 h-4 text-emerald-700" />
+                Push Payment QR Code (Lock UI Until Paid)
+              </h3>
+              {biz.paymentQr?.active && (
+                <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">
+                  UI LOCKED — Waiting for ₹{biz.paymentQr.amount} payment
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={qrAmount}
+                  onChange={(e) => setQrAmount(e.target.value)}
+                  placeholder="Amount (₹)"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  value={qrUpiId}
+                  onChange={(e) => setQrUpiId(e.target.value)}
+                  placeholder="UPI ID (e.g., shop@upi)"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                value={qrMessage}
+                onChange={(e) => setQrMessage(e.target.value)}
+                placeholder="Message shown on payment lock screen"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <label className="block text-xs text-slate-600">
+                Upload QR Code Image (optional):
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => setQrImageUrl(String(reader.result ?? ''));
+                    reader.readAsDataURL(file);
+                  }}
+                  className="mt-1 block text-xs"
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={bizSaving}
+                  onClick={() => void handlePushPaymentQr(false)}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  Push QR &amp; Lock UI
+                </button>
+                {biz.paymentQr?.active && (
+                  <button
+                    type="button"
+                    disabled={bizSaving}
+                    onClick={() => void handlePushPaymentQr(true)}
+                    className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-800"
+                  >
+                    Mark Paid &amp; Unlock UI
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Enforce Stop Using App */}
+            <div className="rounded-2xl bg-red-50/70 border border-red-200 p-4 space-y-3">
+              <h3 className="font-bold text-sm text-red-900 flex items-center gap-2">
+                <OctagonX className="w-4 h-4 text-red-700" />
+                Enforce Stop Using App
+              </h3>
+              <p className="text-xs text-red-800">
+                Blocks all Owner &amp; Staff logins with the message:{' '}
+                <strong>&ldquo;Please connect with administrator to restore access.&rdquo;</strong>
+              </p>
+              <input
+                type="text"
+                value={stopReason}
+                onChange={(e) => setStopReason(e.target.value)}
+                placeholder="Reason (optional)..."
+                className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm"
+              />
+              <button
+                type="button"
+                disabled={bizSaving}
+                onClick={() => void handleToggleStopApp()}
+                className={`rounded-xl px-4 py-2 text-xs font-bold text-white disabled:opacity-50 ${
+                  isStopped ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-red-600 hover:bg-red-700'
+                }`}
+              >
+                {isStopped ? 'Restore App Access' : 'Stop App Access Now'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {activeTab === 'businesses' && !selectedBizId && (
         <div className="space-y-3">
           <form
             onSubmit={(e) => void handleOnboardBusiness(e)}
@@ -762,6 +1138,17 @@ export const AdminPortal: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedBizId(biz.id);
+                      setBizNotice(null);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-800"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Details
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleExtendTrial(biz, 7)}

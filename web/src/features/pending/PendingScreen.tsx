@@ -12,6 +12,7 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
   const { user } = useAuth();
   const { t, lang } = useLanguage();
   const { pendingRentals, products } = useRentalStore();
+  const canReturn = user?.role !== 'staff' || user.permissions?.canReturn !== false;
 
   // Strictly scope staff view to their assigned branch so other branches' orders are never visible
   const visiblePending =
@@ -95,14 +96,16 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
                 )}
                 <span>• {t.remainingItems(remainingQty)}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => onSelectReturn(r.id)}
-                className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white active:bg-blue-800"
-              >
-                <ArrowDownLeft className="w-3.5 h-3.5" />
-                <span>{t.returnItem}</span>
-              </button>
+              {canReturn && (
+                <button
+                  type="button"
+                  onClick={() => onSelectReturn(r.id)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white active:bg-blue-800"
+                >
+                  <ArrowDownLeft className="w-3.5 h-3.5" />
+                  <span>{t.returnItem}</span>
+                </button>
+              )}
             </div>
           </div>
         );
