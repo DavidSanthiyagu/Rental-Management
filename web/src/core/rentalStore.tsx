@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { db, requestPersistentStorage } from './db';
 import { useAuth } from './authContext';
 import {
@@ -560,6 +560,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     typeof navigator !== 'undefined' ? navigator.onLine : false
   );
   const [syncing, setSyncing] = useState(false);
+  const syncInFlightRef = useRef(false);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null);
@@ -663,6 +664,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const activeBusinessId = user?.businessId ?? DEMO_BUSINESS_ID;
   const activeBranchId = user?.branchId ?? DEMO_BRANCH_ID;
+  const activeStaffId = user?.id ?? DEMO_STAFF_ID;
   const isRealTenant = Boolean(user?.businessId && user.businessId !== DEMO_BUSINESS_ID);
 
   useEffect(() => {
@@ -837,10 +839,10 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
           createdOrder = {
             id: rentalId,
-            businessId: DEMO_BUSINESS_ID,
-            branchId: DEMO_BRANCH_ID,
+            businessId: activeBusinessId,
+            branchId: activeBranchId,
             deviceId: DEMO_DEVICE_ID,
-            staffId: DEMO_STAFF_ID,
+            staffId: activeStaffId,
             customerId,
             customerName: input.customerName.trim() || 'வாடிக்கையாளர்',
             customerPhone: input.customerPhone.trim(),
@@ -905,7 +907,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               method: input.paymentMethod,
               amount: input.paidNow,
               paidAt: nowIso,
-              staffId: DEMO_STAFF_ID,
+              staffId: activeStaffId,
               deviceId: DEMO_DEVICE_ID,
             };
             await db.payments.put(payment);
@@ -1035,7 +1037,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 damageFee: rowDamage,
                 refundAmount: rowRefund,
                 returnedAt: nowIso,
-                staffId: DEMO_STAFF_ID,
+                staffId: activeStaffId,
                 deviceId: DEMO_DEVICE_ID,
               };
               await db.rentalReturns.put(returnRec);
@@ -1079,7 +1081,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               method: input.paymentMethod,
               amount: input.collectedNow,
               paidAt: nowIso,
-              staffId: DEMO_STAFF_ID,
+              staffId: activeStaffId,
               deviceId: DEMO_DEVICE_ID,
             };
             await db.payments.put(payment);
@@ -1107,7 +1109,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               method: input.paymentMethod,
               amount: input.refundNow,
               paidAt: nowIso,
-              staffId: DEMO_STAFF_ID,
+              staffId: activeStaffId,
               deviceId: DEMO_DEVICE_ID,
             };
             await db.payments.put(refund);
@@ -1478,6 +1480,8 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
    * - Otherwise falls back to local demo simulation so offline previews & E2E stay green.
    */
   const syncNow = useCallback(async () => {
+    if (syncInFlightRef.current) return;
+    syncInFlightRef.current = true;
     setSyncing(true);
     setLastSyncError(null);
     try {
@@ -1704,9 +1708,53 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } catch (err) {
       setLastSyncError(err instanceof Error ? err.message : 'SYNC_FAILED');
     } finally {
+      syncInFlightRef.current = false;
       setSyncing(false);
     }
   }, [activeBusinessId, activeBranchId, loadFromDb]);
+
+  // Automatic sync: on login, when returning to the tab, when back online, after outbox grows, and every 15s while visible.
+  useEffect(() => {
+    if (!ready || !isRealTenant) return;
+    const baseUrl = getApiBaseUrl();
+    const token = getApiToken();
+    if (!baseUrl || !token) return;
+
+    const triggerSync = () => {
+      if (navigator.onLine && document.visibilityState === 'visible') {
+        void syncNow();
+      }
+    };
+
+    // Immediate sync right after real-tenant login / load
+    triggerSync();
+
+    const intervalId = window.setInterval(triggerSync, 15_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') triggerSync();
+    };
+    window.addEventListener('online', triggerSync);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', triggerSync);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [ready, isRealTenant, syncNow]);
+
+  // Immediately push new local outbox mutations whenever the user is online
+  const outboxCount = outbox.filter((o) => o.status !== 'synced').length;
+  useEffect(() => {
+    if (!ready || !isRealTenant || !isOnline || outboxCount === 0) return;
+    const baseUrl = getApiBaseUrl();
+    const token = getApiToken();
+    if (!baseUrl || !token) return;
+    const timer = window.setTimeout(() => {
+      void syncNow();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [ready, isRealTenant, isOnline, outboxCount, syncNow]);
 
   const derived = useMemo(() => {
     const now = new Date();

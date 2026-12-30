@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowDownLeft, Cloud, CloudOff } from 'lucide-react';
+import { useAuth } from '../../core/authContext';
 import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
 
@@ -8,10 +9,17 @@ interface Props {
 }
 
 export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
+  const { user } = useAuth();
   const { t, lang } = useLanguage();
   const { pendingRentals, products } = useRentalStore();
 
-  if (pendingRentals.length === 0) {
+  // Strictly scope staff view to their assigned branch so other branches' orders are never visible
+  const visiblePending =
+    user?.role === 'staff' && user.branchId
+      ? pendingRentals.filter((r) => r.branchId === user.branchId)
+      : pendingRentals;
+
+  if (visiblePending.length === 0) {
     return (
       <div className="p-8 text-center text-slate-500 font-semibold">
         {t.noPending}
@@ -21,7 +29,7 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
 
   return (
     <div className="p-4 pb-24 space-y-3">
-      {pendingRentals.map((r) => {
+      {visiblePending.map((r) => {
         const isOverdue = Date.parse(r.expectedReturnAt) < Date.now();
         const remainingQty = r.items.reduce(
           (sum, i) => sum + (i.qtyRented - i.qtyReturned),
