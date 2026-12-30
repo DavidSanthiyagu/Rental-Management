@@ -123,8 +123,8 @@ test.describe('Rental Management PWA — E2E Automation', () => {
     await page.getByRole('button', { name: 'Stock', exact: true }).click();
     await page.getByRole('button', { name: 'Items', exact: true }).click();
 
-    await page.getByPlaceholder(/plastic chair/i).first().fill('சோதனை பொருள்');
-    await page.getByPlaceholder('e.g., Plastic Chair').fill('E2E Bench');
+    await page.getByLabel(/Tamil Name/i).fill('சோதனை பொருள்');
+    await page.getByRole('textbox', { name: 'English Name' }).fill('E2E Bench');
     await page.getByRole('button', { name: 'Add Item' }).click();
 
     await expect(page.getByText('E2E Bench')).toBeVisible();
