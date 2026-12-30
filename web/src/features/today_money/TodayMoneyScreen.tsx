@@ -13,6 +13,7 @@ export const TodayMoneyScreen: React.FC = () => {
     todayRentalsCount,
     todayReturnsCount,
     queuedSyncCount,
+    lastSyncError,
     lastSuccessfulSyncAt,
     isOnline,
     rentals,
@@ -81,6 +82,12 @@ export const TodayMoneyScreen: React.FC = () => {
         {lastSuccessfulSyncAt && (
           <div className="text-xs text-slate-500">
             {t.lastSync}: {new Date(lastSuccessfulSyncAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+          </div>
+        )}
+
+        {lastSyncError && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">
+            {lang === 'ta' ? 'ஒத்திசைவு பிழை' : 'Sync error'}: {lastSyncError}
           </div>
         )}
 

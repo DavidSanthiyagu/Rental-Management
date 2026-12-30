@@ -494,6 +494,7 @@ interface RentalStoreValue {
   ready: boolean;
   isOnline: boolean;
   syncing: boolean;
+  lastSyncError: string | null;
   storagePersisted: boolean;
   lastSuccessfulSyncAt: string | null;
   branches: BranchRecord[];
@@ -559,6 +560,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     typeof navigator !== 'undefined' ? navigator.onLine : false
   );
   const [syncing, setSyncing] = useState(false);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [lastSuccessfulSyncAt, setLastSuccessfulSyncAt] = useState<string | null>(null);
   const [branches, setBranches] = useState<BranchRecord[]>([]);
@@ -1477,6 +1479,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
    */
   const syncNow = useCallback(async () => {
     setSyncing(true);
+    setLastSyncError(null);
     try {
       const apiBaseUrl = getApiBaseUrl();
       const apiToken = getApiToken();
@@ -1566,30 +1569,33 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
             if (Array.isArray(pullRes.rentalItems) && pullRes.rentalItems.length > 0) {
               await db.rentalItems.bulkPut(
-                pullRes.rentalItems.map((it) => ({
-                  id: String(it.id),
-                  rentalId: String(it.rental_id),
-                  productId: String(it.product_id),
-                  productNameTa: String(it.product_name_ta ?? ''),
-                  unitTa: String(it.unit_ta ?? 'எண்'),
-                  iconKey: 'chair' as const,
-                  tileColor: '#15803d',
-                  qtyRented: Number(it.qty_rented ?? 0),
-                  qtyReturned: Number(it.qty_returned ?? 0),
-                  qtyDamaged: Number(it.qty_damaged ?? 0),
-                  snapshot: {
-                    mode: (it.snapshot_mode as RentalMode) ?? 'daily',
-                    unitRate: Number(it.snapshot_unit_rate ?? 0),
-                    minCharge: Number(it.snapshot_min_charge ?? 0),
-                    depositPerUnit: Number(it.snapshot_deposit_per_unit ?? 0),
-                    overdueRatePerUnit: Number(it.snapshot_overdue_rate ?? 0),
-                    source: 'business_default' as const,
-                    modeSource: 'business_default' as const,
-                    depositSource: 'business_default' as const,
-                    overdueSource: 'business_default' as const,
-                    minChargeSource: 'business_default' as const,
-                  },
-                }))
+                pullRes.rentalItems.map((it) => {
+                  const snap = (it.snapshot_json as Record<string, unknown> | undefined) ?? {};
+                  return {
+                    id: String(it.id),
+                    rentalId: String(it.rental_id),
+                    productId: String(it.product_id),
+                    productNameTa: String(snap.productNameTa ?? it.product_name_ta ?? ''),
+                    unitTa: String(snap.unitTa ?? it.unit_ta ?? 'எண்'),
+                    iconKey: ((snap.iconKey as RentalProduct['iconKey']) || 'chair'),
+                    tileColor: String(snap.tileColor ?? '#15803d'),
+                    qtyRented: Number(it.qty_rented ?? 0),
+                    qtyReturned: Number(it.qty_returned ?? 0),
+                    qtyDamaged: Number(it.qty_damaged ?? 0),
+                    snapshot: {
+                      mode: (snap.mode as RentalMode) ?? 'daily',
+                      unitRate: Number(snap.unitRate ?? 0),
+                      minCharge: Number(snap.minCharge ?? 0),
+                      depositPerUnit: Number(snap.depositPerUnit ?? 0),
+                      overdueRatePerUnit: Number(snap.overdueRatePerUnit ?? 0),
+                      source: (snap.source as RentalItem['snapshot']['source']) ?? 'business_default',
+                      modeSource: (snap.modeSource as RentalItem['snapshot']['modeSource']) ?? 'business_default',
+                      depositSource: (snap.depositSource as RentalItem['snapshot']['depositSource']) ?? 'business_default',
+                      overdueSource: (snap.overdueSource as RentalItem['snapshot']['overdueSource']) ?? 'business_default',
+                      minChargeSource: (snap.minChargeSource as RentalItem['snapshot']['minChargeSource']) ?? 'business_default',
+                    },
+                  };
+                })
               );
             }
 
@@ -1695,6 +1701,8 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       );
       await loadFromDb();
+    } catch (err) {
+      setLastSyncError(err instanceof Error ? err.message : 'SYNC_FAILED');
     } finally {
       setSyncing(false);
     }
@@ -1739,6 +1747,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     ready,
     isOnline,
     syncing,
+    lastSyncError,
     storagePersisted,
     lastSuccessfulSyncAt,
     branches,
