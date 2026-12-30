@@ -1488,19 +1488,34 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
             ? await pushSyncBatch(apiBaseUrl, apiToken, DEMO_DEVICE_ID, queued)
             : null;
 
-        const lastSeqMeta = await db.syncMetadata.get('last_server_seq');
-        const sinceSeq = Number(lastSeqMeta?.value ?? 0) || 0;
-        const pullRes = await pullSyncChanges(apiBaseUrl, apiToken, sinceSeq);
+        // Always pull full tenant data from seq 0 on sync so Owner sees all Staff rentals/payments/returns
+        const pullRes = await pullSyncChanges(apiBaseUrl, apiToken, 0);
 
-        const [pubKeyJwk, entRes] = await Promise.all([
-          fetchPublicKeyJwk(apiBaseUrl),
-          fetchServerEntitlement(apiBaseUrl, apiToken),
-        ]);
-        const sigValid = await verifyEntitlementToken(entRes.signedToken, pubKeyJwk);
+        // Refresh entitlement separately so a signing hiccup never blocks operational data sync
+        let entRes: Awaited<ReturnType<typeof fetchServerEntitlement>> | null = null;
+        let sigValid = false;
+        try {
+          const [pubKeyJwk, fetchedEnt] = await Promise.all([
+            fetchPublicKeyJwk(apiBaseUrl),
+            fetchServerEntitlement(apiBaseUrl, apiToken),
+          ]);
+          entRes = fetchedEnt;
+          sigValid = await verifyEntitlementToken(fetchedEnt.signedToken, pubKeyJwk);
+        } catch {
+          // Keep existing cached entitlement
+        }
 
         await db.transaction(
           'rw',
-          [db.syncOutbox, db.rentals, db.syncMetadata, db.cachedEntitlements],
+          [
+            db.syncOutbox,
+            db.rentals,
+            db.rentalItems,
+            db.rentalReturns,
+            db.payments,
+            db.syncMetadata,
+            db.cachedEntitlements,
+          ],
           async () => {
             if (pushRes) {
               for (const item of pushRes.results) {
@@ -1521,6 +1536,101 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               }
             }
 
+            // Persist pulled rentals, items, returns, and payments into IndexedDB for Owner visibility
+            if (Array.isArray(pullRes.rentals) && pullRes.rentals.length > 0) {
+              await db.rentals.bulkPut(
+                pullRes.rentals.map((r) => ({
+                  id: String(r.id),
+                  businessId: String(r.business_id ?? activeBusinessId),
+                  branchId: String(r.branch_id ?? activeBranchId),
+                  deviceId: String(r.device_id ?? DEMO_DEVICE_ID),
+                  staffId: String(r.staff_id ?? DEMO_STAFF_ID),
+                  customerId: String(r.customer_id ?? ''),
+                  customerName: String(r.customer_name ?? 'Walk-in'),
+                  customerPhone: String(r.customer_phone ?? ''),
+                  status: (r.status as RentalOrder['status']) ?? 'active',
+                  startAt: String(r.start_at ?? new Date().toISOString()),
+                  expectedReturnAt: String(r.expected_return_at ?? new Date().toISOString()),
+                  closedAt: r.closed_at ? String(r.closed_at) : undefined,
+                  totalDeposit: Number(r.total_deposit ?? 0),
+                  totalExpectedAmount: Number(r.total_expected_amount ?? 0),
+                  totalPaid: Number(r.total_paid ?? 0),
+                  totalRefunded: Number(r.total_refunded ?? 0),
+                  totalOverdueFee: Number(r.total_overdue_fee ?? 0),
+                  totalDamageFee: Number(r.total_damage_fee ?? 0),
+                  syncStatus: 'synced' as const,
+                  version: Number(r.version ?? 1),
+                }))
+              );
+            }
+
+            if (Array.isArray(pullRes.rentalItems) && pullRes.rentalItems.length > 0) {
+              await db.rentalItems.bulkPut(
+                pullRes.rentalItems.map((it) => ({
+                  id: String(it.id),
+                  rentalId: String(it.rental_id),
+                  productId: String(it.product_id),
+                  productNameTa: String(it.product_name_ta ?? ''),
+                  unitTa: String(it.unit_ta ?? 'எண்'),
+                  iconKey: 'chair' as const,
+                  tileColor: '#15803d',
+                  qtyRented: Number(it.qty_rented ?? 0),
+                  qtyReturned: Number(it.qty_returned ?? 0),
+                  qtyDamaged: Number(it.qty_damaged ?? 0),
+                  snapshot: {
+                    mode: (it.snapshot_mode as RentalMode) ?? 'daily',
+                    unitRate: Number(it.snapshot_unit_rate ?? 0),
+                    minCharge: Number(it.snapshot_min_charge ?? 0),
+                    depositPerUnit: Number(it.snapshot_deposit_per_unit ?? 0),
+                    overdueRatePerUnit: Number(it.snapshot_overdue_rate ?? 0),
+                    source: 'business_default' as const,
+                    modeSource: 'business_default' as const,
+                    depositSource: 'business_default' as const,
+                    overdueSource: 'business_default' as const,
+                    minChargeSource: 'business_default' as const,
+                  },
+                }))
+              );
+            }
+
+            if (Array.isArray(pullRes.rentalReturns) && pullRes.rentalReturns.length > 0) {
+              await db.rentalReturns.bulkPut(
+                pullRes.rentalReturns.map((ret) => ({
+                  id: String(ret.id),
+                  operationId: String(ret.operation_id),
+                  rentalId: String(ret.rental_id),
+                  rentalItemId: String(ret.rental_item_id),
+                  qtyReturned: Number(ret.qty_returned ?? 0),
+                  qtyDamaged: Number(ret.qty_damaged ?? 0),
+                  damageNote: ret.damage_note ? String(ret.damage_note) : undefined,
+                  overdueFee: Number(ret.overdue_fee ?? 0),
+                  damageFee: Number(ret.damage_fee ?? 0),
+                  refundAmount: Number(ret.refund_amount ?? 0),
+                  returnedAt: String(ret.returned_at ?? new Date().toISOString()),
+                  staffId: String(ret.staff_id ?? DEMO_STAFF_ID),
+                  deviceId: String(ret.device_id ?? DEMO_DEVICE_ID),
+                }))
+              );
+            }
+
+            if (Array.isArray(pullRes.payments) && pullRes.payments.length > 0) {
+              await db.payments.bulkPut(
+                pullRes.payments.map((pay) => ({
+                  id: String(pay.id),
+                  operationId: String(pay.operation_id),
+                  businessId: String(pay.business_id ?? activeBusinessId),
+                  branchId: String(pay.branch_id ?? activeBranchId),
+                  rentalId: String(pay.rental_id),
+                  direction: (pay.direction as PaymentRecord['direction']) ?? 'in',
+                  method: (pay.method as PaymentMethod) ?? 'cash',
+                  amount: Number(pay.amount ?? 0),
+                  paidAt: String(pay.paid_at ?? new Date().toISOString()),
+                  staffId: String(pay.staff_id ?? DEMO_STAFF_ID),
+                  deviceId: String(pay.device_id ?? DEMO_DEVICE_ID),
+                }))
+              );
+            }
+
             await db.syncMetadata.put({
               key: 'last_successful_sync_at',
               value: pullRes.serverTime,
@@ -1530,7 +1640,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
               value: String(pullRes.serverSeq),
             });
 
-            if (sigValid) {
+            if (sigValid && entRes) {
               const serverEnt = entRes.entitlement;
               await db.cachedEntitlements.put({
                 id: 'current',
@@ -1588,7 +1698,7 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } finally {
       setSyncing(false);
     }
-  }, [loadFromDb]);
+  }, [activeBusinessId, activeBranchId, loadFromDb]);
 
   const derived = useMemo(() => {
     const now = new Date();

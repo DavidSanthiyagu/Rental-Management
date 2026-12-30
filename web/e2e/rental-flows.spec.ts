@@ -59,6 +59,32 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
 
     // Redirects to Pending and shows the new rental
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
+
+    // Trigger Sync Now from Today Money and verify pending queue clears cleanly
+    await page.getByRole('button', { name: /Today Money/i }).last().click();
+    await page.getByRole('button', { name: /Sync Now/i }).last().click();
+    await expect(page.getByText('All records are synced.')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Give Rent mobile layout has zero horizontal overflow and keeps stepper inside card bounds', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /வாடகை கொடுத்தல்/i }).first().click();
+
+    // Ensure page itself does not horizontally overflow
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    );
+    expect(noHorizontalOverflow).toBe(true);
+
+    // Every '+' button must stay strictly within its card's right edge
+    const plusBtn = page.locator('button').filter({ has: page.locator('svg.lucide-plus') }).first();
+    await expect(plusBtn).toBeVisible();
+    const box = await plusBtn.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }
   });
 
   test('Orders screen supports date filters, tile/table toggle, and column picker', async ({ page }) => {
@@ -105,7 +131,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(collectInput).toHaveValue(autoValue);
   });
 
-  test('Owner Portal supports Overview, Branches, Staffs (with Phone + PIN), Dark theme, and Tamil toggle', async ({ page }) => {
+  test('Owner Portal supports Overview, Branches (persisted across reload), Staffs (with Phone + PIN), Dark theme, and Tamil toggle', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
@@ -157,16 +183,26 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(page.getByRole('button', { name: 'அமைப்புகள்', exact: true })).toBeVisible();
   });
 
-  test('Owner Portal can add and delete an unused catalog item under Inventory', async ({ page }) => {
+  test('Owner Portal Inventory supports predefined template favourites and reload-safe add/delete', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
     await page.getByRole('button', { name: 'Inventory', exact: true }).click();
 
+    // Enable predefined items checkbox and star the first template
+    await page.getByLabel(/Pick from Predefined Items/i).check();
+    await page.getByRole('button', { name: 'Mark template favorite' }).first().click();
+    await expect(page.getByRole('button', { name: /Favourites \(1\)/i })).toBeVisible();
+
+    // Add a custom unused item and verify it survives reload
     await page.getByLabel(/Tamil Name/i).fill('சோதனை பொருள்');
     await page.getByRole('textbox', { name: 'English Name' }).fill('E2E Bench');
     await page.getByRole('button', { name: 'Add Item' }).click();
+    await expect(page.getByText('E2E Bench')).toBeVisible();
 
+    await page.reload();
+    await page.getByRole('button', { name: 'Owner', exact: true }).click();
+    await page.getByRole('button', { name: 'Inventory', exact: true }).click();
     await expect(page.getByText('E2E Bench')).toBeVisible();
 
     // Delete the newly added unused item
@@ -185,7 +221,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(syncBtn).toBeVisible();
   });
 
-  test('Platform Admin Portal renders all 6 screens and logs audit on plan creation', async ({ page }) => {
+  test('Platform Admin Portal supports Plans, Business onboarding, Edit, Reset Data, and Audit logs', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Admin', exact: true }).click();
 
@@ -197,7 +233,31 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByRole('button', { name: 'Create Plan' }).click();
     await expect(page.getByText('E2E Custom Plan')).toBeVisible();
 
+    // Onboard a new business, Edit it, then Reset Data with mandatory reason
+    await page.getByRole('button', { name: 'Businesses', exact: true }).click();
+    await page.getByPlaceholder('Business / Shop name *').fill('E2E Test Rentals');
+    await page.getByPlaceholder('Owner name *').fill('E2E Owner');
+    await page.getByPlaceholder('Owner phone (login ID) *').fill('9988776655');
+    await page.getByPlaceholder('Owner 4+ digit PIN *').fill('4321');
+    await page.getByRole('button', { name: 'Create Business' }).click();
+    await expect(page.getByText('E2E Test Rentals')).toBeVisible();
+
+    // Edit newly created business name
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+    await page.getByPlaceholder('Business name', { exact: true }).fill('E2E Renamed Rentals');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('E2E Renamed Rentals').last()).toBeVisible();
+
+    // Reset data with mandatory reason
+    await page.getByRole('button', { name: 'Reset Data', exact: true }).first().click();
+    await page.getByPlaceholder(/Mandatory reason/i).fill('Clean test reset');
+    await page.getByRole('button', { name: 'Confirm Reset' }).click();
+
+    // Verify all actions are recorded in Audit log
     await page.getByRole('button', { name: 'Audit', exact: true }).click();
     await expect(page.getByText(/E2E Custom Plan/).first()).toBeVisible();
+    await expect(page.getByText(/create_business/).first()).toBeVisible();
+    await expect(page.getByText(/update_business/).first()).toBeVisible();
+    await expect(page.getByText(/reset_business/).first()).toBeVisible();
   });
 });

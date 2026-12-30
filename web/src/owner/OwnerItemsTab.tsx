@@ -279,41 +279,35 @@ export const OwnerItemsTab: React.FC = () => {
                       return (
                         <div
                           key={tpl.templateId}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => applyTemplate(tpl.templateId)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              applyTemplate(tpl.templateId);
-                            }
-                          }}
-                          className={`cursor-pointer text-left rounded-xl border p-2 flex items-center gap-2 transition-all active:scale-[0.98] ${
+                          className={`rounded-xl border p-2 flex items-center gap-1.5 transition-all ${
                             selected
                               ? 'bg-white border-emerald-600 ring-2 ring-emerald-600'
                               : 'bg-white border-slate-200 hover:border-emerald-400'
                           }`}
                         >
-                          <div
-                            className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0"
-                            style={{ backgroundColor: tpl.tileColor }}
-                          >
-                            <ProductIcon iconKey={tpl.iconKey} className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="font-bold text-[11px] text-slate-900 truncate">
-                              {lang === 'ta' ? tpl.nameTa : tpl.nameEn}
-                            </div>
-                            <div className="text-[10px] text-slate-500">
-                              ₹{tpl.dailyRate}/d · ₹{tpl.hourlyRate}/h
-                            </div>
-                          </div>
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleTemplateFavorite(tpl.templateId);
-                            }}
+                            onClick={() => applyTemplate(tpl.templateId)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left active:scale-[0.98]"
+                          >
+                            <div
+                              className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: tpl.tileColor }}
+                            >
+                              <ProductIcon iconKey={tpl.iconKey} className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-bold text-[11px] text-slate-900 truncate">
+                                {lang === 'ta' ? tpl.nameTa : tpl.nameEn}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                ₹{tpl.dailyRate}/d · ₹{tpl.hourlyRate}/h
+                              </div>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTemplateFavorite(tpl.templateId)}
                             aria-label={isFav ? 'Remove template favorite' : 'Mark template favorite'}
                             title={isFav ? 'Remove favorite' : 'Mark favorite'}
                             className="p-1 rounded-md hover:bg-slate-100 shrink-0"
