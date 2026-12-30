@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/**/*.test.ts",
+    "db:seed": "tsx --env-file=.env src/seed.ts",
     "db:migrate": "node --env-file=.env -e \"import('fs').then(async fs => { const { default: pg } = await import('pg'); const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }); await pool.query(fs.readFileSync('db/001_schema.sql', 'utf8')); console.log('Migration complete'); await pool.end(); })\""
   },
   "dependencies": {

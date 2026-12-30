@@ -1,18 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Clock,
   Home,
+  LogOut,
   RefreshCw,
   Wallet,
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useAuth } from './core/authContext';
 import { useLanguage } from './core/i18n';
 import { useRentalStore } from './core/rentalStore';
 import type { StaffTab } from './core/types';
+import { LoginScreen } from './features/auth/LoginScreen';
 import { HomeScreen } from './features/home/HomeScreen';
 import { GiveRentScreen } from './features/give_rent/GiveRentScreen';
 import { ReturnScreen } from './features/returns/ReturnScreen';
@@ -40,10 +43,42 @@ export default function App() {
     : queuedSyncCount > 0 || !isOnline || syncing
     ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
     : 'bg-emerald-500 hover:bg-emerald-600 text-white';
+  const { user, isAuthRequired, logout } = useAuth();
   const { t, lang, toggleLang } = useLanguage();
   const [portal, setPortal] = useState<'staff' | 'owner' | 'admin'>('staff');
   const [tab, setTab] = useState<StaffTab>('home');
   const [returnRentalId, setReturnRentalId] = useState<string | null>(null);
+
+  // Enforce role-locked starting portal when authenticated
+  useEffect(() => {
+    if (!user) return;
+    if (user.role === 'platform_admin') setPortal('admin');
+    else if (user.role === 'owner') setPortal('owner');
+    else setPortal('staff');
+  }, [user]);
+
+  if (isAuthRequired && !user) {
+    return <LoginScreen />;
+  }
+
+  const allowedPortals: Array<'staff' | 'owner' | 'admin'> = user
+    ? user.role === 'platform_admin'
+      ? ['admin']
+      : user.role === 'owner'
+      ? ['staff', 'owner']
+      : ['staff']
+    : ['staff', 'owner', 'admin'];
+
+  const handleLogout = () => {
+    if (queuedSyncCount > 0) {
+      const msg =
+        lang === 'ta'
+          ? `${queuedSyncCount} பதிவுகள் இன்னும் ஒத்திசைக்கப்படவில்லை. வெளியேயா?`
+          : `${queuedSyncCount} unsynced record(s) are queued locally. Sign out anyway?`;
+      if (!window.confirm(msg)) return;
+    }
+    logout();
+  };
 
   if (!ready) {
     return (
@@ -113,35 +148,43 @@ export default function App() {
             {lang === 'ta' ? 'EN' : 'தமிழ்'}
           </button>
 
-          <div className="inline-flex rounded-xl bg-black/20 p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setPortal('staff')}
-              className={`rounded-lg px-2 py-1 ${
-                portal === 'staff' ? 'bg-white text-emerald-800' : 'text-white/80'
-              }`}
-            >
-              Staff
-            </button>
-            <button
-              type="button"
-              onClick={() => setPortal('owner')}
-              className={`rounded-lg px-2 py-1 ${
-                isOwner ? 'bg-white text-slate-900' : 'text-white/80'
-              }`}
-            >
-              Owner
-            </button>
-            <button
-              type="button"
-              onClick={() => setPortal('admin')}
-              className={`rounded-lg px-2 py-1 ${
-                isAdmin ? 'bg-white text-indigo-800' : 'text-white/80'
-              }`}
-            >
-              Admin
-            </button>
-          </div>
+          {allowedPortals.length > 1 && (
+            <div className="inline-flex rounded-xl bg-black/20 p-0.5 text-[11px] font-bold">
+              {allowedPortals.includes('staff') && (
+                <button
+                  type="button"
+                  onClick={() => setPortal('staff')}
+                  className={`rounded-lg px-2 py-1 ${
+                    portal === 'staff' ? 'bg-white text-emerald-800' : 'text-white/80'
+                  }`}
+                >
+                  Staff
+                </button>
+              )}
+              {allowedPortals.includes('owner') && (
+                <button
+                  type="button"
+                  onClick={() => setPortal('owner')}
+                  className={`rounded-lg px-2 py-1 ${
+                    isOwner ? 'bg-white text-slate-900' : 'text-white/80'
+                  }`}
+                >
+                  Owner
+                </button>
+              )}
+              {allowedPortals.includes('admin') && (
+                <button
+                  type="button"
+                  onClick={() => setPortal('admin')}
+                  className={`rounded-lg px-2 py-1 ${
+                    isAdmin ? 'bg-white text-indigo-800' : 'text-white/80'
+                  }`}
+                >
+                  Admin
+                </button>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
@@ -153,6 +196,18 @@ export default function App() {
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
             <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
           </button>
+
+          {user && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl bg-white/15 p-1.5 text-white hover:bg-white/25 active:bg-white/30"
+              title={lang === 'ta' ? 'வெளியேறு' : 'Sign out'}
+              aria-label="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </header>
 

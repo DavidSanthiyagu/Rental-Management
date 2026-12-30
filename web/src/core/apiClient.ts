@@ -66,6 +66,29 @@ async function fetchJson<T>(url: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface LoginApiResponse {
+  token: string;
+  user: {
+    id: string;
+    businessId: string | null;
+    role: 'platform_admin' | 'owner' | 'staff';
+    name: string;
+    preferredLang: 'ta' | 'en';
+  };
+}
+
+export async function loginWithPin(
+  baseUrl: string,
+  phone: string,
+  pin: string
+): Promise<LoginApiResponse> {
+  return fetchJson<LoginApiResponse>(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phone.trim(), pin: pin.trim() }),
+  });
+}
+
 export async function fetchPublicKeyJwk(baseUrl: string): Promise<JsonWebKey> {
   const data = await fetchJson<{ jwk: JsonWebKey }>(`${baseUrl}/entitlements/public-key`);
   return data.jwk;
