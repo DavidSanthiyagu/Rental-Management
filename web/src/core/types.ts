@@ -280,4 +280,4 @@ export interface RentalOrderWithItems extends RentalOrder {
   items: RentalItem[];
 }
 
-export type StaffTab = 'home' | 'give_rent' | 'return' | 'pending' | 'today_money';
+export type StaffTab = 'home' | 'give_rent' | 'return' | 'pending' | 'today_money' | 'orders';

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  ClipboardList,
   Clock,
   Home,
   LogOut,
@@ -21,6 +22,7 @@ import { GiveRentScreen } from './features/give_rent/GiveRentScreen';
 import { ReturnScreen } from './features/returns/ReturnScreen';
 import { PendingScreen } from './features/pending/PendingScreen';
 import { TodayMoneyScreen } from './features/today_money/TodayMoneyScreen';
+import { OrdersScreen } from './features/orders/OrdersScreen';
 import { OwnerPortal } from './owner/OwnerPortal';
 import { AdminPortal } from './admin/AdminPortal';
 
@@ -93,6 +95,7 @@ export default function App() {
     { id: 'give_rent', label: t.giveRent, icon: <ArrowUpRight className="w-5 h-5" /> },
     { id: 'return', label: t.returnItem, icon: <ArrowDownLeft className="w-5 h-5" /> },
     { id: 'pending', label: t.pending, icon: <Clock className="w-5 h-5" /> },
+    { id: 'orders', label: t.orders, icon: <ClipboardList className="w-5 h-5" /> },
     { id: 'today_money', label: t.todayMoney, icon: <Wallet className="w-5 h-5" /> },
   ];
 
@@ -113,8 +116,12 @@ export default function App() {
     >
       {/* Header */}
       <header
-        className={`sticky top-0 z-20 text-white px-3 sm:px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 shadow-sm ${
-          isAdmin ? 'bg-indigo-800' : isOwner ? 'bg-slate-900' : 'bg-emerald-700'
+        className={`sticky top-0 z-20 px-3 sm:px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 ${
+          isAdmin
+            ? 'bg-indigo-800 text-white shadow-sm'
+            : isOwner
+            ? 'bg-slate-900 text-white shadow-sm'
+            : 'bg-white text-slate-900 border-b border-slate-200'
         }`}
       >
         <button
@@ -131,8 +138,24 @@ export default function App() {
                 : 'Owner Portal'
               : t.appName}
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-white/80">
-            {isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
+          <div
+            className={`flex items-center gap-1.5 text-[11px] mt-0.5 ${
+              isWide ? 'text-white/80' : 'text-slate-500'
+            }`}
+          >
+            {isWide ? (
+              isOnline ? (
+                <Wifi className="w-3 h-3" />
+              ) : (
+                <WifiOff className="w-3 h-3" />
+              )
+            ) : (
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isOnline ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+            )}
             <span>{isOnline ? t.online : t.offline}</span>
             {queuedSyncCount > 0 && <span>• {t.syncQueued(queuedSyncCount)}</span>}
           </div>
@@ -142,20 +165,34 @@ export default function App() {
           <button
             type="button"
             onClick={toggleLang}
-            className="rounded-xl bg-white/20 px-2 py-1 text-[11px] font-bold backdrop-blur-sm active:bg-white/30"
+            className={`rounded-xl px-2 py-1 text-[11px] font-bold transition-colors ${
+              isWide
+                ? 'bg-white/20 text-white active:bg-white/30'
+                : 'bg-slate-50 border border-slate-200 text-slate-700 active:bg-slate-100'
+            }`}
             title="Switch language"
           >
             {lang === 'ta' ? 'EN' : 'தமிழ்'}
           </button>
 
           {allowedPortals.length > 1 && (
-            <div className="inline-flex rounded-xl bg-black/20 p-0.5 text-[11px] font-bold">
+            <div
+              className={`inline-flex rounded-xl p-0.5 text-[11px] font-bold ${
+                isWide ? 'bg-black/20' : 'bg-slate-100 border border-slate-200'
+              }`}
+            >
               {allowedPortals.includes('staff') && (
                 <button
                   type="button"
                   onClick={() => setPortal('staff')}
                   className={`rounded-lg px-2 py-1 ${
-                    portal === 'staff' ? 'bg-white text-emerald-800' : 'text-white/80'
+                    portal === 'staff'
+                      ? isWide
+                        ? 'bg-white text-emerald-800'
+                        : 'bg-white text-slate-900 shadow-sm'
+                      : isWide
+                      ? 'text-white/80'
+                      : 'text-slate-500'
                   }`}
                 >
                   Staff
@@ -166,7 +203,11 @@ export default function App() {
                   type="button"
                   onClick={() => setPortal('owner')}
                   className={`rounded-lg px-2 py-1 ${
-                    isOwner ? 'bg-white text-slate-900' : 'text-white/80'
+                    isOwner
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : isWide
+                      ? 'text-white/80'
+                      : 'text-slate-500'
                   }`}
                 >
                   Owner
@@ -177,7 +218,7 @@ export default function App() {
                   type="button"
                   onClick={() => setPortal('admin')}
                   className={`rounded-lg px-2 py-1 ${
-                    isAdmin ? 'bg-white text-indigo-800' : 'text-white/80'
+                    isAdmin ? 'bg-white text-indigo-800 shadow-sm' : 'text-white/80'
                   }`}
                 >
                   Admin
@@ -201,7 +242,11 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-xl bg-white/15 p-1.5 text-white hover:bg-white/25 active:bg-white/30"
+              className={`rounded-xl p-1.5 transition-colors ${
+                isWide
+                  ? 'bg-white/15 text-white hover:bg-white/25 active:bg-white/30'
+                  : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
               title={lang === 'ta' ? 'வெளியேறு' : 'Sign out'}
               aria-label="Sign out"
             >
@@ -258,6 +303,7 @@ export default function App() {
               />
             )}
             {tab === 'pending' && <PendingScreen onSelectReturn={handleOpenReturn} />}
+            {tab === 'orders' && <OrdersScreen onSelectReturn={handleOpenReturn} />}
             {tab === 'today_money' && <TodayMoneyScreen />}
           </>
         )}
@@ -265,7 +311,7 @@ export default function App() {
 
       {/* Staff Bottom Navigation */}
       {!isWide && (
-        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-6 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
           {navItems.map((item) => {
             const active = tab === item.id;
             return (

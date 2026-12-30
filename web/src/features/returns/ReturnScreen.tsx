@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, CheckCircle2, Clock } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, Minus, Plus } from 'lucide-react';
 import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
 import { calculateReturnAmount } from '../../core/returnCalculator';
@@ -32,6 +32,7 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
   const [refundNow, setRefundNow] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [damagePhoto, setDamagePhoto] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const locale = lang === 'ta' ? 'ta-IN' : 'en-IN';
@@ -59,6 +60,21 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
     });
   }, [activeRental, returnNow, returnQty, overdueFee, damageFee]);
 
+  // Partial vs Full return summary
+  const returnSummary = useMemo(() => {
+    if (!activeRental) return { returningTotal: 0, remainingAfter: 0 };
+    let returningTotal = 0;
+    let remainingAfter = 0;
+    for (const item of activeRental.items) {
+      const rem = Math.max(0, item.qtyRented - item.qtyReturned);
+      if (rem <= 0) continue;
+      const retNow = Math.max(0, Math.min(rem, returnQty[item.id] ?? rem));
+      returningTotal += retNow;
+      remainingAfter += rem - retNow;
+    }
+    return { returningTotal, remainingAfter };
+  }, [activeRental, returnQty]);
+
   // Keep Collect Now pre-filled with the auto-calculated balance until staff manually edits it
   useEffect(() => {
     if (!manuallyEditedCollect && activeRental) {
@@ -80,17 +96,39 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
     setDamageQty({});
     setOverdueFee('');
     setDamageFee('');
+    setError(null);
     setManuallyEditedCollect(false);
+  };
+
+  const adjustReturnQty = (itemId: string, remaining: number, delta: number) => {
+    const current = returnQty[itemId] ?? remaining;
+    const next = Math.max(0, Math.min(remaining, current + delta));
+    setReturnQty((prev) => ({ ...prev, [itemId]: next }));
+    setDamageQty((prev) => ({
+      ...prev,
+      [itemId]: Math.min(prev[itemId] ?? 0, next),
+    }));
+    setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    if (returnSummary.returningTotal <= 0) {
+      setError(
+        lang === 'ta'
+          ? 'குறைந்தது ஒரு பொருளையாவது திரும்பப் பெற தேர்ந்தெடுக்கவும்.'
+          : 'Select at least 1 unit to return.'
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       const retMap: Record<string, number> = {};
       for (const item of activeRental.items) {
         const remaining = item.qtyRented - item.qtyReturned;
-        retMap[item.id] = returnQty[item.id] ?? remaining;
+        retMap[item.id] = Math.max(0, Math.min(remaining, returnQty[item.id] ?? remaining));
       }
       await processReturn({
         rentalId: activeRental.id,
@@ -108,6 +146,8 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
       setSaving(false);
     }
   };
+
+  const isPartial = returnSummary.remainingAfter > 0;
 
   return (
     <form onSubmit={handleSubmit} className="p-4 pb-28 space-y-4">
@@ -158,25 +198,44 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
         </div>
       </div>
 
+      {/* Full vs Partial return indicator */}
+      <div
+        className={`rounded-xl px-3 py-2 text-xs font-bold border ${
+          isPartial
+            ? 'bg-amber-50 border-amber-200 text-amber-900'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+        }`}
+      >
+        {isPartial
+          ? lang === 'ta'
+            ? `பாதி திரும்புதல் — ${returnSummary.returningTotal} திரும்புகிறது, ${returnSummary.remainingAfter} பாக்கியில் இருக்கும்.`
+            : `Partial Return — returning ${returnSummary.returningTotal}, ${returnSummary.remainingAfter} will stay pending.`
+          : lang === 'ta'
+          ? `முழு திரும்புதல் — ${returnSummary.returningTotal} திரும்புகிறது, ஆர்டர் முடியும்.`
+          : `Full Return — returning all ${returnSummary.returningTotal} unit(s), order will close.`}
+      </div>
+
       <div className="space-y-3">
         {activeRental.items.map((item) => {
           const remaining = item.qtyRented - item.qtyReturned;
           if (remaining <= 0) return null;
           const rVal = returnQty[item.id] ?? remaining;
           const dVal = damageQty[item.id] ?? 0;
+          const leftAfter = remaining - rVal;
           const productMeta = products.find((p) => p.id === item.productId);
           const units =
             item.snapshot.mode === 'hourly' ? autoCalc.elapsedHours : autoCalc.elapsedDays;
-          const lineAuto = Math.max(
-            item.snapshot.minCharge,
-            item.snapshot.unitRate * rVal * units
-          );
+          const lineAuto =
+            rVal > 0
+              ? Math.max(item.snapshot.minCharge, item.snapshot.unitRate * rVal * units)
+              : 0;
+
           return (
             <div
               key={item.id}
-              className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2 shadow-sm"
+              className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2.5 shadow-sm"
             >
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-start gap-2">
                 <div>
                   <span className="font-bold text-slate-900">
                     {lang === 'ta' ? item.productNameTa : (productMeta?.nameEn ?? item.productNameTa)}
@@ -186,27 +245,40 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
                     × {rVal} × {units} = <strong>₹{lineAuto.toFixed(0)}</strong>
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
-                  {t.remainingItems(remaining)}
-                </span>
+                <div className="text-right shrink-0">
+                  <span className="text-xs font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                    {t.remainingItems(remaining)}
+                  </span>
+                  {leftAfter > 0 && (
+                    <div className="text-[10px] font-bold text-amber-700 mt-1">
+                      {lang === 'ta' ? `மீதி இருக்கும்: ${leftAfter}` : `Left after: ${leftAfter}`}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-xs text-slate-600 space-y-1">
+
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div className="text-xs text-slate-600 space-y-1">
                   <span>{t.returnQty}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max={remaining}
-                    value={rVal}
-                    onChange={(e) =>
-                      setReturnQty((prev) => ({
-                        ...prev,
-                        [item.id]: Math.max(0, Math.min(remaining, Number(e.target.value) || 0)),
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold"
-                  />
-                </label>
+                  <div className="flex items-center justify-between rounded-xl border border-slate-300 bg-slate-50 p-1">
+                    <button
+                      type="button"
+                      onClick={() => adjustReturnQty(item.id, remaining, -1)}
+                      className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shadow-sm active:bg-slate-100"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-sm font-extrabold text-slate-900">{rVal}</span>
+                    <button
+                      type="button"
+                      onClick={() => adjustReturnQty(item.id, remaining, 1)}
+                      className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center shadow-sm active:bg-blue-800"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
                 <label className="text-xs text-slate-600 space-y-1">
                   <span>{t.damageQty}</span>
                   <input
@@ -329,6 +401,12 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
         </button>
       </div>
 
+      {error && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">
+          {error}
+        </div>
+      )}
+
       <button
         type="submit"
         disabled={saving}
@@ -336,6 +414,14 @@ export const ReturnScreen: React.FC<Props> = ({ initialRentalId, onDone }) => {
       >
         <CheckCircle2 className="w-5 h-5" />
         <span>{t.completeReturn}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onDone}
+        className="w-full rounded-2xl border border-slate-300 bg-white py-3 text-sm font-bold text-slate-700 active:bg-slate-100"
+      >
+        {t.cancel}
       </button>
     </form>
   );

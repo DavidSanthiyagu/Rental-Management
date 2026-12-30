@@ -3,8 +3,10 @@ import { PackagePlus, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { ProductIcon } from '../core/ProductIcon';
 import { useRentalStore } from '../core/rentalStore';
+import { transliterateLastWordOnSpace } from '../core/tamilTransliterate';
 import { db } from '../core/db';
 import { getOwnerStrings } from './ownerI18n';
+import { PREDEFINED_CATALOG_TEMPLATES } from './predefinedCatalog';
 import type { RentalMode, RentalProduct } from '../core/types';
 
 const ICON_OPTIONS: Array<{ key: RentalProduct['iconKey']; label: string }> = [
@@ -23,6 +25,7 @@ export const OwnerItemsTab: React.FC = () => {
   const s = getOwnerStrings(lang).items;
   const { products, upsertProduct, deleteProduct, reload } = useRentalStore();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [nameTa, setNameTa] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [categoryTa, setCategoryTa] = useState('மற்றவை');
@@ -40,6 +43,7 @@ export const OwnerItemsTab: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
+    setSelectedTemplateId('');
     setNameTa('');
     setNameEn('');
     setCategoryTa('மற்றவை');
@@ -52,6 +56,27 @@ export const OwnerItemsTab: React.FC = () => {
     setDefaultDeposit('100');
     setOverdueRatePerUnit('10');
     setPreallocatedQty('10');
+  };
+
+  const applyTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const tpl = PREDEFINED_CATALOG_TEMPLATES.find((t) => t.templateId === templateId);
+    if (!tpl) return;
+    setEditingId(null);
+    setNameTa(tpl.nameTa);
+    setNameEn(tpl.nameEn);
+    setCategoryTa(tpl.categoryTa);
+    setUnitTa(tpl.unitTa);
+    setIconKey(tpl.iconKey);
+    setTileColor(tpl.tileColor);
+    setDefaultMode(tpl.defaultMode);
+    setDailyRate(String(tpl.dailyRate));
+    setHourlyRate(String(tpl.hourlyRate));
+    setDefaultDeposit(String(tpl.defaultDeposit));
+    setOverdueRatePerUnit(String(tpl.overdueRatePerUnit));
+    setPreallocatedQty(String(tpl.preallocatedQty));
+    setNotice(null);
+    setError(null);
   };
 
   const startEdit = (p: RentalProduct) => {
@@ -147,14 +172,61 @@ export const OwnerItemsTab: React.FC = () => {
           )}
         </div>
 
+        {!editingId && (
+          <label className="block text-xs text-emerald-900 space-y-1 rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+            <span className="font-bold">
+              {lang === 'ta'
+                ? 'தயார்நிலை பொருளைத் தேர்ந்தெடுக்கவும் (விருப்பம்)'
+                : 'Pick from Predefined Items (45 templates)'}
+            </span>
+            <select
+              value={selectedTemplateId}
+              onChange={(e) => applyTemplate(e.target.value)}
+              className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+            >
+              <option value="">
+                {lang === 'ta'
+                  ? '— பட்டியலிலிருந்து தேர்ந்தெடுக்கவும் —'
+                  : '— Select a predefined item to auto-fill —'}
+              </option>
+              {Array.from(new Set(PREDEFINED_CATALOG_TEMPLATES.map((t) => t.categoryTa))).map(
+                (cat) => (
+                  <optgroup key={cat} label={cat}>
+                    {PREDEFINED_CATALOG_TEMPLATES.filter((t) => t.categoryTa === cat).map(
+                      (tpl) => (
+                        <option key={tpl.templateId} value={tpl.templateId}>
+                          {lang === 'ta'
+                            ? `${tpl.nameTa} (${tpl.nameEn})`
+                            : `${tpl.nameEn} (${tpl.nameTa})`}{' '}
+                          — ₹{tpl.dailyRate}/d
+                        </option>
+                      )
+                    )}
+                  </optgroup>
+                )
+              )}
+            </select>
+          </label>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="text-xs text-slate-600 space-y-1">
             <span>{s.tamilName}</span>
             <input
               type="text"
               value={nameTa}
-              onChange={(e) => setNameTa(e.target.value)}
-              placeholder="e.g., பிளாஸ்டிக் சேர்"
+              onChange={(e) => {
+                const next = e.target.value;
+                setNameTa(next);
+                if (next.endsWith(' ')) {
+                  void transliterateLastWordOnSpace(next).then((converted) => {
+                    if (converted) {
+                      setNameTa((curr) => (curr === next ? converted : curr));
+                    }
+                  });
+                }
+              }}
+              placeholder="e.g., plastic chair → பிளாஸ்டிக் சேர்"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </label>
