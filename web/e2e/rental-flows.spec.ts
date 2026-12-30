@@ -225,6 +225,9 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Admin', exact: true }).click();
 
+    // Admin header must NOT display the tenant Sync Now button
+    await expect(page.locator('header').getByRole('button', { name: /Sync Now/i })).toHaveCount(0);
+
     for (const tabName of ['Plans', 'Businesses', 'Promotions', 'Payments', 'Reports', 'Audit']) {
       await expect(page.getByRole('button', { name: tabName, exact: true })).toBeVisible();
     }
@@ -253,11 +256,38 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByPlaceholder(/Mandatory reason/i).fill('Clean test reset');
     await page.getByRole('button', { name: 'Confirm Reset' }).click();
 
+    // Open Business Details page and test read-only Owner preview button, renewal notice, payment QR lock, and force-stop
+    await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await expect(page.getByRole('button', { name: /View Owner Portal \(Read-Only\)/i })).toBeVisible();
+    await expect(page.getByText(/Customer since:/i)).toBeVisible();
+    await expect(page.getByText(/Renewal cycle:/i)).toBeVisible();
+
+    await page.getByPlaceholder(/custom renewal reminder/i).fill('Please renew in 3 days');
+    await page.getByRole('button', { name: 'Send Notification' }).click();
+    await expect(page.getByText('Please renew in 3 days')).toBeVisible();
+
+    await page.getByPlaceholder(/UPI ID/i).fill('admin@upi');
+    await page.getByRole('button', { name: /Push QR & Lock UI/i }).click();
+    await expect(page.getByText(/UI LOCKED/i)).toBeVisible();
+    await page.getByRole('button', { name: /Mark Paid & Unlock UI/i }).click();
+    await expect(page.getByText(/UI LOCKED/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Stop App Access Now' }).click();
+    await expect(page.getByText('STOPPED', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Restore App Access' }).click();
+    await expect(page.getByText('STOPPED', { exact: true })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Back to Businesses/i }).click();
+
     // Verify all actions are recorded in Audit log
     await page.getByRole('button', { name: 'Audit', exact: true }).click();
     await expect(page.getByText(/E2E Custom Plan/).first()).toBeVisible();
     await expect(page.getByText(/create_business/).first()).toBeVisible();
     await expect(page.getByText(/update_business/).first()).toBeVisible();
     await expect(page.getByText(/reset_business/).first()).toBeVisible();
+    await expect(page.getByText(/renewal_notice/).first()).toBeVisible();
+    await expect(page.getByText(/payment_qr/).first()).toBeVisible();
+    await expect(page.getByText(/force_stop_app/).first()).toBeVisible();
+    await expect(page.getByText(/restore_app/).first()).toBeVisible();
   });
 });

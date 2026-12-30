@@ -246,7 +246,9 @@ export default function App() {
               {user ? `${user.name} · ` : ''}
               {isOnline ? t.online : t.offline}
             </span>
-            {queuedSyncCount > 0 && <span className="shrink-0">• {t.syncQueued(queuedSyncCount)}</span>}
+            {!isAdmin && queuedSyncCount > 0 && (
+              <span className="shrink-0">• {t.syncQueued(queuedSyncCount)}</span>
+            )}
           </div>
         </button>
 
@@ -316,16 +318,18 @@ export default function App() {
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={syncing}
-            onClick={() => void syncNow()}
-            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-sm transition-colors disabled:opacity-70 ${syncButtonClass}`}
-            title={hasSyncError ? 'Sync issue' : queuedSyncCount > 0 || !isOnline ? 'Pending sync' : 'Synced'}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
-          </button>
+          {!isAdmin && (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={() => void syncNow()}
+              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-sm transition-colors disabled:opacity-70 ${syncButtonClass}`}
+              title={hasSyncError ? 'Sync issue' : queuedSyncCount > 0 || !isOnline ? 'Pending sync' : 'Synced'}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
+            </button>
+          )}
 
           {user && (
             <button

@@ -120,4 +120,77 @@ describe('adminRoutes RBAC & validation guards', () => {
 
     await app.close();
   });
+
+  it('guards POST /admin/businesses/:id/control and validates payload', async () => {
+    const app = Fastify();
+    await app.register(adminRoutes);
+
+    const staffToken = signSessionToken({
+      userId: 'usr_staff_1',
+      businessId: 'biz_1',
+      role: 'staff',
+    });
+
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/control',
+      headers: { Authorization: `Bearer ${staffToken}` },
+      payload: { kind: 'renewal_notice', message: 'Pay now' },
+    });
+    assert.equal(forbidden.statusCode, 403);
+    assert.equal(forbidden.json().error, 'PLATFORM_ADMIN_ONLY');
+
+    const adminToken = signSessionToken({
+      userId: 'usr_admin_1',
+      businessId: null,
+      role: 'platform_admin',
+    });
+    const badMsg = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/control',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { kind: 'renewal_notice', message: '' },
+    });
+    assert.equal(badMsg.statusCode, 400);
+    assert.equal(badMsg.json().error, 'INVALID_CONTROL_PAYLOAD');
+
+    const badKind = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/control',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { kind: 'unknown_action' },
+    });
+    assert.equal(badKind.statusCode, 400);
+    assert.equal(badKind.json().error, 'INVALID_CONTROL_PAYLOAD');
+
+    await app.close();
+  });
+
+  it('guards GET /admin/businesses/:id/overview strictly for platform_admin', async () => {
+    const app = Fastify();
+    await app.register(adminRoutes);
+
+    const unauth = await app.inject({
+      method: 'GET',
+      url: '/admin/businesses/biz_1/overview',
+    });
+    assert.equal(unauth.statusCode, 401);
+
+    for (const role of ['owner', 'staff'] as const) {
+      const token = signSessionToken({
+        userId: `usr_${role}`,
+        businessId: 'biz_1',
+        role,
+      });
+      const res = await app.inject({
+        method: 'GET',
+        url: '/admin/businesses/biz_1/overview',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.json().error, 'PLATFORM_ADMIN_ONLY');
+    }
+
+    await app.close();
+  });
 });

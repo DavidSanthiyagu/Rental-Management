@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   createAdminBusiness,
+  fetchAdminBusinessOverview,
   getApiBaseUrl,
   getApiToken,
   listAdminBusinesses,
@@ -26,6 +27,7 @@ import {
   sendAdminBusinessControl,
   updateAdminBusiness,
   type AdminBusinessApiItem,
+  type AdminBusinessOverviewResponse,
 } from '../core/apiClient';
 import type { SubscriptionState } from '../core/types';
 import {
@@ -87,6 +89,8 @@ export const AdminPortal: React.FC = () => {
   const [qrMessage, setQrMessage] = useState('Renewal payment due. Please scan QR and pay to continue.');
   const [qrImageUrl, setQrImageUrl] = useState('');
   const [stopReason, setStopReason] = useState('');
+  const [ownerPreview, setOwnerPreview] = useState<AdminBusinessOverviewResponse | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
   const apiBaseUrl = getApiBaseUrl();
   const apiToken = getApiToken();
@@ -814,6 +818,7 @@ export const AdminPortal: React.FC = () => {
               type="button"
               onClick={() => {
                 setSelectedBizId(null);
+                setOwnerPreview(null);
                 setBizNotice(null);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
@@ -821,6 +826,146 @@ export const AdminPortal: React.FC = () => {
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Businesses
             </button>
+
+            <button
+              type="button"
+              disabled={loadingPreview}
+              onClick={() => {
+                if (ownerPreview) {
+                  setOwnerPreview(null);
+                  return;
+                }
+                if (!canSyncCloud || !apiBaseUrl || !apiToken) {
+                  setBizNotice({
+                    kind: 'warn',
+                    text: 'Log in with real Platform Admin credentials to load live Owner Portal data.',
+                  });
+                  return;
+                }
+                setLoadingPreview(true);
+                setBizNotice(null);
+                void fetchAdminBusinessOverview(apiBaseUrl, apiToken, biz.id)
+                  .then((data) => {
+                    setOwnerPreview(data);
+                    logAudit({
+                      entityType: 'business_overview',
+                      entityId: biz.id,
+                      action: 'view_owner_overview',
+                      oldValue: '—',
+                      newValue: 'read_only',
+                      reason: 'Inspected Owner Portal snapshot',
+                    });
+                  })
+                  .catch(() => {
+                    setBizNotice({ kind: 'err', text: 'Failed to load Owner Portal snapshot.' });
+                  })
+                  .finally(() => setLoadingPreview(false));
+              }}
+              className="ml-2 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {loadingPreview
+                ? 'Loading...'
+                : ownerPreview
+                ? 'Hide Owner Portal View'
+                : 'View Owner Portal (Read-Only)'}
+            </button>
+
+            {ownerPreview && (() => {
+              const netEarned = ownerPreview.payments.reduce(
+                (sum, p) => sum + (p.direction === 'refund' ? -p.amount : p.amount),
+                0
+              );
+              const pendingRentals = ownerPreview.rentals.filter(
+                (r) => r.status !== 'returned' && r.status !== 'cancelled'
+              );
+              const pendingDue = pendingRentals.reduce(
+                (sum, r) =>
+                  sum +
+                  Math.max(
+                    0,
+                    r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee - r.totalPaid
+                  ),
+                0
+              );
+              const branchName = (id: string) =>
+                ownerPreview.branches.find((b) => b.id === id)?.name ??
+                (id === 'br_main_001' ? 'Main Branch' : id);
+
+              return (
+                <div className="rounded-2xl border-2 border-amber-300 bg-white p-4 space-y-4 shadow-sm">
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-bold text-amber-900">
+                    READ-ONLY SUPPORT VIEW — Editing is disabled by default. Use this snapshot to analyze business growth &amp; offer guidance.
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <div className="text-[11px] text-slate-500">Earned (Net)</div>
+                      <div className="text-lg font-extrabold text-emerald-700">₹{netEarned.toFixed(0)}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <div className="text-[11px] text-slate-500">Pending Due</div>
+                      <div className="text-lg font-extrabold text-amber-700">₹{pendingDue.toFixed(0)}</div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <div className="text-[11px] text-slate-500">Rentals / Returns</div>
+                      <div className="text-lg font-extrabold text-slate-900">
+                        {ownerPreview.rentals.length} / {ownerPreview.returnsCount}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 p-3">
+                      <div className="text-[11px] text-slate-500">Branches / Staff / Items</div>
+                      <div className="text-lg font-extrabold text-slate-900">
+                        {ownerPreview.branches.length} / {ownerPreview.staff.length} /{' '}
+                        {ownerPreview.products.length}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-[10px]">
+                        <tr>
+                          <th className="px-3 py-2 border-r border-slate-200">Branch</th>
+                          <th className="px-3 py-2 border-r border-slate-200">Customer</th>
+                          <th className="px-3 py-2 border-r border-slate-200">Date</th>
+                          <th className="px-3 py-2 border-r border-slate-200">Status</th>
+                          <th className="px-3 py-2 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {ownerPreview.rentals.slice(0, 25).map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-3 py-2 border-r border-slate-200 font-semibold whitespace-nowrap">
+                              {branchName(r.branchId)}
+                            </td>
+                            <td className="px-3 py-2 border-r border-slate-200 whitespace-nowrap">
+                              {r.customerName}
+                            </td>
+                            <td className="px-3 py-2 border-r border-slate-200 text-slate-500 whitespace-nowrap">
+                              {new Date(r.startAt).toLocaleString()}
+                            </td>
+                            <td className="px-3 py-2 border-r border-slate-200 uppercase text-[10px] font-bold">
+                              {r.status}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold">
+                              ₹{(r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee).toFixed(0)}
+                            </td>
+                          </tr>
+                        ))}
+                        {ownerPreview.rentals.length === 0 && (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                              No rentals yet for this business.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
 
             {bizNotice && (
               <div
