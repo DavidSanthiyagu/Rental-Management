@@ -366,7 +366,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-2.5">
         {activeProducts.map((product) => {
           const avail = product.preallocatedQty - product.usedQty;
           const qty = selectedQty[product.id] ?? 0;
@@ -374,67 +374,66 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           return (
             <div
               key={product.id}
-              className={`relative rounded-2xl border bg-white p-3 shadow-sm transition-all ${
+              className={`rounded-2xl border bg-white p-3 shadow-sm transition-all flex items-center gap-3 ${
                 qty > 0 ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-slate-200'
               }`}
             >
-              <button
-                type="button"
-                onClick={() => void toggleFavoriteProduct(product.id)}
-                aria-label={product.isFavorite ? 'Remove favorite' : 'Mark favorite'}
-                title={product.isFavorite ? 'Remove from front' : 'Pin to front'}
-                className="absolute top-2.5 right-2.5 p-1 rounded-full hover:bg-slate-100"
+              <div
+                className="w-11 h-11 rounded-xl text-white flex items-center justify-center shrink-0 shadow-sm"
+                style={{ backgroundColor: product.tileColor }}
               >
-                <Star
-                  className={`w-4 h-4 ${
-                    product.isFavorite
-                      ? 'fill-amber-400 text-amber-500'
-                      : 'text-slate-300'
-                  }`}
-                />
-              </button>
+                <ProductIcon iconKey={product.iconKey} className="w-5 h-5" />
+              </div>
 
-              <div className="flex items-center gap-2.5 mb-2.5 pr-6">
-                <div
-                  className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0 shadow-sm"
-                  style={{ backgroundColor: product.tileColor }}
-                >
-                  <ProductIcon iconKey={product.iconKey} className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="font-extrabold text-sm text-slate-900 truncate">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <div className="font-extrabold text-sm text-slate-900 leading-snug break-words">
                     {lang === 'ta' ? product.nameTa : product.nameEn}
                   </div>
-                  <div className="text-xs font-semibold text-slate-500">
+                  <button
+                    type="button"
+                    onClick={() => void toggleFavoriteProduct(product.id)}
+                    aria-label={product.isFavorite ? 'Remove favorite' : 'Mark favorite'}
+                    title={product.isFavorite ? 'Remove from front' : 'Pin to front'}
+                    className="p-0.5 rounded-full hover:bg-slate-100 shrink-0"
+                  >
+                    <Star
+                      className={`w-4 h-4 ${
+                        product.isFavorite
+                          ? 'fill-amber-400 text-amber-500'
+                          : 'text-slate-300'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">
                     ₹{snap.unitRate}/{mode === 'daily' ? t.modeDaily : t.modeHourly}
-                  </div>
+                  </span>
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+                    {t.availableQty(avail)}
+                  </span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                  {t.availableQty(avail)}
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => adjustQty(product.id, -1, avail)}
+                  className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center active:bg-slate-200"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-6 text-center text-sm font-extrabold text-slate-900">
+                  {qty}
                 </span>
-
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => adjustQty(product.id, -1, avail)}
-                    className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center active:bg-slate-200"
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm font-extrabold text-slate-900">
-                    {qty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => adjustQty(product.id, 1, avail)}
-                    className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-sm active:bg-emerald-800"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => adjustQty(product.id, 1, avail)}
+                  className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shadow-sm active:bg-emerald-800"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           );

@@ -38,6 +38,9 @@ export interface SyncPullResponse {
   serverTime: string;
   serverSeq: number;
   rentals: Array<Record<string, unknown>>;
+  rentalItems?: Array<Record<string, unknown>>;
+  rentalReturns?: Array<Record<string, unknown>>;
+  payments?: Array<Record<string, unknown>>;
   products: Array<Record<string, unknown>>;
   openConflicts: Array<Record<string, unknown>>;
 }
