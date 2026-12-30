@@ -11,7 +11,7 @@ Tamil-first, photo-led, offline-first rental management **Progressive Web App (P
   - **திரும்ப பெறுதல்** (Return)
   - **பாக்கி** (Pending)
   - **இன்றைய பணம்** (Today Money)
-- `backend/` — *(Next phase)* Node.js + TypeScript (Fastify) + PostgreSQL sync & subscription API with Row-Level Security (RLS).
+- `backend/` — Node.js + TypeScript (Fastify) + PostgreSQL sync, auth & signed entitlement API with Row-Level Security (RLS).
 - [`mobile/`](mobile/) — *(Legacy prototype)* Earlier Flutter prototype kept temporarily for reference; superseded by the PWA.
 
 ## Planned Local Dev Setup (PWA)

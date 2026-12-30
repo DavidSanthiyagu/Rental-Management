@@ -76,14 +76,14 @@ export class PricingEngine {
       product.branchOverride?.depositPerUnit,
       product.globalOverride?.depositPerUnit,
       this.branchDefaults.depositPerUnit,
-      product.defaultDeposit ?? this.businessDefaults.depositPerUnit
+      this.businessDefaults.depositPerUnit
     );
 
     const overdueResolved = this.resolveField<number>(
       product.branchOverride?.overdueRatePerUnit,
       product.globalOverride?.overdueRatePerUnit,
       this.branchDefaults.overdueRatePerUnit,
-      product.overdueRatePerUnit ?? this.businessDefaults.overdueRatePerUnit
+      this.businessDefaults.overdueRatePerUnit
     );
 
     return {

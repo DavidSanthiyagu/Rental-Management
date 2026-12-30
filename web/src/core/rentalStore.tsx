@@ -6,15 +6,20 @@ import { PricingEngine } from './pricingEngine';
 import type {
   CachedEntitlement,
   EntitlementDecision,
+  OrderAdjustment,
   PaymentMethod,
   PaymentRecord,
+  ProductOverride,
   RentalItem,
   RentalMode,
   RentalOrder,
   RentalOrderWithItems,
   RentalProduct,
   RentalReturnRecord,
+  RentalStatus,
+  StockMovement,
   SyncOutboxEntry,
+  UserPermission,
 } from './types';
 
 export const DEMO_BUSINESS_ID = 'biz_demo_001';
@@ -410,6 +415,53 @@ export interface ProcessReturnInput {
   paymentMethod: PaymentMethod;
 }
 
+export interface CorrectRentalInput {
+  rentalId: string;
+  fieldChanged: 'totalExpectedAmount' | 'totalDeposit' | 'expectedReturnAt' | 'status';
+  newValue: number | string;
+  reason: string;
+  operatorId?: string;
+}
+
+export interface UpdateAllocationInput {
+  productId: string;
+  newPreallocatedQty: number;
+  reason?: string;
+}
+
+export interface UpdateProductOverrideInput {
+  productId: string;
+  scope: 'global' | 'branch';
+  override: ProductOverride;
+}
+
+export interface UpsertProductInput {
+  id?: string;
+  categoryTa: string;
+  nameTa: string;
+  nameEn: string;
+  unitTa: string;
+  iconKey: RentalProduct['iconKey'];
+  tileColor: string;
+  defaultMode: RentalMode;
+  dailyRate: number;
+  hourlyRate: number;
+  defaultDeposit: number;
+  overdueRatePerUnit: number;
+  preallocatedQty: number;
+}
+
+export interface UpsertStaffPermissionInput {
+  userId: string;
+  name: string;
+  role: UserPermission['role'];
+  branchId: string;
+  canGiveRent: boolean;
+  canReturn: boolean;
+  canCorrectOrder: boolean;
+  maxCorrectionAmount: number;
+}
+
 interface RentalStoreValue {
   ready: boolean;
   isOnline: boolean;
@@ -421,6 +473,9 @@ interface RentalStoreValue {
   pendingRentals: RentalOrderWithItems[];
   returns: RentalReturnRecord[];
   payments: PaymentRecord[];
+  orderAdjustments: OrderAdjustment[];
+  stockMovements: StockMovement[];
+  userPermissions: UserPermission[];
   outbox: SyncOutboxEntry[];
   entitlement: CachedEntitlement | null;
   entitlementDecision: EntitlementDecision | null;
@@ -433,6 +488,13 @@ interface RentalStoreValue {
   todayReturnsCount: number;
   createRental: (input: CreateRentalInput) => Promise<RentalOrder>;
   processReturn: (input: ProcessReturnInput) => Promise<void>;
+  updateProductAllocation: (input: UpdateAllocationInput) => Promise<void>;
+  updateProductOverride: (input: UpdateProductOverrideInput) => Promise<void>;
+  upsertProduct: (input: UpsertProductInput) => Promise<RentalProduct>;
+  deleteProduct: (productId: string) => Promise<'deleted' | 'archived'>;
+  upsertStaffPermission: (input: UpsertStaffPermissionInput) => Promise<void>;
+  correctRentalOrder: (input: CorrectRentalInput) => Promise<void>;
+  resolveRentalConflict: (rentalId: string, resolution: 'keep_local' | 'accept_cloud') => Promise<void>;
   syncNow: () => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -451,6 +513,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [rentals, setRentals] = useState<RentalOrderWithItems[]>([]);
   const [returns, setReturns] = useState<RentalReturnRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [orderAdjustments, setOrderAdjustments] = useState<OrderAdjustment[]>([]);
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
+  const [userPermissions, setUserPermissions] = useState<UserPermission[]>([]);
   const [outbox, setOutbox] = useState<SyncOutboxEntry[]>([]);
   const [entitlement, setEntitlement] = useState<CachedEntitlement | null>(null);
   const [entitlementDecision, setEntitlementDecision] = useState<EntitlementDecision | null>(null);
@@ -462,6 +527,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       rItems,
       rRets,
       pays,
+      adjs,
+      moves,
+      perms,
       ob,
       ent,
       lastSyncMeta,
@@ -471,6 +539,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
       db.rentalItems.toArray(),
       db.rentalReturns.toArray(),
       db.payments.toArray(),
+      db.orderAdjustments.orderBy('createdAt').reverse().toArray(),
+      db.stockMovements.orderBy('createdAt').reverse().toArray(),
+      db.userPermissions.toArray(),
       db.syncOutbox.orderBy('createdAt').reverse().toArray(),
       db.cachedEntitlements.get('current'),
       db.syncMetadata.get('last_successful_sync_at'),
@@ -492,6 +563,9 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setRentals(joined);
     setReturns(rRets);
     setPayments(pays);
+    setOrderAdjustments(adjs);
+    setStockMovements(moves);
+    setUserPermissions(perms);
     setOutbox(ob);
     setLastSuccessfulSyncAt(lastSyncMeta?.value ?? null);
 
@@ -919,6 +993,237 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     [loadFromDb]
   );
 
+  const updateProductAllocation = useCallback(
+    async (input: UpdateAllocationInput): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await db.transaction('rw', [db.products, db.stockMovements], async () => {
+        const product = await db.products.get(input.productId);
+        if (!product) throw new Error('PRODUCT_NOT_FOUND');
+        const nextQty = Math.max(product.usedQty, Math.floor(input.newPreallocatedQty));
+        const delta = nextQty - product.preallocatedQty;
+        await db.products.update(product.id, { preallocatedQty: nextQty });
+        if (delta !== 0) {
+          await db.stockMovements.put({
+            id: uuid(),
+            businessId: DEMO_BUSINESS_ID,
+            branchId: DEMO_BRANCH_ID,
+            productId: product.id,
+            deviceId: DEMO_DEVICE_ID,
+            deltaQty: delta,
+            reason: 'allocation',
+            createdAt: nowIso,
+          });
+        }
+      });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  const updateProductOverride = useCallback(
+    async (input: UpdateProductOverrideInput): Promise<void> => {
+      const product = await db.products.get(input.productId);
+      if (!product) throw new Error('PRODUCT_NOT_FOUND');
+      const cleaned: ProductOverride = {};
+      for (const [k, v] of Object.entries(input.override)) {
+        if (v !== undefined && v !== null && !Number.isNaN(v)) {
+          (cleaned as Record<string, unknown>)[k] = v;
+        }
+      }
+      if (input.scope === 'branch') {
+        await db.products.update(product.id, {
+          branchOverride: Object.keys(cleaned).length > 0 ? cleaned : undefined,
+        });
+      } else {
+        await db.products.update(product.id, {
+          globalOverride: Object.keys(cleaned).length > 0 ? cleaned : undefined,
+        });
+      }
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  const upsertProduct = useCallback(
+    async (input: UpsertProductInput): Promise<RentalProduct> => {
+      const nowIso = new Date().toISOString();
+      const id = input.id ?? `prod_${uuid().slice(0, 8)}`;
+      const existing = input.id ? await db.products.get(input.id) : undefined;
+      const usedQty = existing?.usedQty ?? 0;
+      const nextQuota = Math.max(usedQty, Math.floor(input.preallocatedQty));
+
+      const product: RentalProduct = {
+        id,
+        businessId: DEMO_BUSINESS_ID,
+        categoryTa: input.categoryTa.trim() || 'மற்றவை',
+        nameTa: input.nameTa.trim(),
+        nameEn: input.nameEn.trim() || input.nameTa.trim(),
+        unitTa: input.unitTa.trim() || 'எண்',
+        iconKey: input.iconKey,
+        tileColor: input.tileColor,
+        photoUrl: existing?.photoUrl,
+        defaultMode: input.defaultMode,
+        globalOverride: {
+          ...existing?.globalOverride,
+          rentalMode: input.defaultMode,
+          dailyRate: input.dailyRate,
+          hourlyRate: input.hourlyRate,
+          depositPerUnit: input.defaultDeposit,
+          overdueRatePerUnit: input.overdueRatePerUnit,
+        },
+        branchOverride: existing?.branchOverride,
+        defaultDeposit: input.defaultDeposit,
+        overdueRatePerUnit: input.overdueRatePerUnit,
+        preallocatedQty: nextQuota,
+        usedQty,
+        isActive: existing?.isActive ?? true,
+      };
+
+      await db.transaction('rw', [db.products, db.stockMovements], async () => {
+        await db.products.put(product);
+        const delta = nextQuota - (existing?.preallocatedQty ?? 0);
+        if (delta !== 0) {
+          await db.stockMovements.put({
+            id: uuid(),
+            businessId: DEMO_BUSINESS_ID,
+            branchId: DEMO_BRANCH_ID,
+            productId: id,
+            deviceId: DEMO_DEVICE_ID,
+            deltaQty: delta,
+            reason: 'allocation',
+            createdAt: nowIso,
+          });
+        }
+      });
+
+      await loadFromDb();
+      return product;
+    },
+    [loadFromDb]
+  );
+
+  /** Safely deletes an unused product, or soft-archives it if historical rentals exist. */
+  const deleteProduct = useCallback(
+    async (productId: string): Promise<'deleted' | 'archived'> => {
+      const product = await db.products.get(productId);
+      if (!product) throw new Error('PRODUCT_NOT_FOUND');
+
+      const rentalRefs = await db.rentalItems.where('productId').equals(productId).count();
+      if (product.usedQty > 0 || rentalRefs > 0) {
+        await db.products.update(productId, { isActive: false });
+        await loadFromDb();
+        return 'archived';
+      }
+
+      await db.products.delete(productId);
+      await loadFromDb();
+      return 'deleted';
+    },
+    [loadFromDb]
+  );
+
+  const upsertStaffPermission = useCallback(
+    async (input: UpsertStaffPermissionInput): Promise<void> => {
+      await db.userPermissions.put({
+        ...input,
+        businessId: DEMO_BUSINESS_ID,
+      });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  /** Immutable order correction & adjustment ledger (Requirements v6 Sec 2). */
+  const correctRentalOrder = useCallback(
+    async (input: CorrectRentalInput): Promise<void> => {
+      const reason = input.reason.trim();
+      if (!reason) throw new Error('CORRECTION_REASON_REQUIRED');
+      const nowIso = new Date().toISOString();
+
+      await db.transaction(
+        'rw',
+        [db.rentals, db.orderAdjustments, db.syncOutbox],
+        async () => {
+          const order = await db.rentals.get(input.rentalId);
+          if (!order) throw new Error('RENTAL_NOT_FOUND');
+
+          const oldValue = order[input.fieldChanged];
+          const patch: Partial<RentalOrder> = {
+            version: order.version + 1,
+            syncStatus: 'pending',
+          };
+
+          if (input.fieldChanged === 'totalExpectedAmount') {
+            patch.totalExpectedAmount = Number(input.newValue);
+          } else if (input.fieldChanged === 'totalDeposit') {
+            patch.totalDeposit = Number(input.newValue);
+          } else if (input.fieldChanged === 'expectedReturnAt') {
+            patch.expectedReturnAt = String(input.newValue);
+          } else if (input.fieldChanged === 'status') {
+            patch.status = String(input.newValue) as RentalStatus;
+          }
+
+          await db.rentals.update(order.id, patch);
+
+          const adj: OrderAdjustment = {
+            id: uuid(),
+            businessId: DEMO_BUSINESS_ID,
+            rentalId: order.id,
+            fieldChanged: input.fieldChanged,
+            oldValueJson: JSON.stringify(oldValue),
+            newValueJson: JSON.stringify(input.newValue),
+            reason,
+            operatorId: input.operatorId ?? 'usr_owner_001',
+            approvedBy: 'usr_owner_001',
+            createdAt: nowIso,
+          };
+          await db.orderAdjustments.put(adj);
+
+          await db.syncOutbox.put({
+            operationId: uuid(),
+            entityType: 'rental',
+            entityId: order.id,
+            action: 'update',
+            payloadJson: JSON.stringify({ rentalId: order.id, patch, adjustment: adj }),
+            status: 'queued',
+            retryCount: 0,
+            createdAt: nowIso,
+          });
+        }
+      );
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
+  const resolveRentalConflict = useCallback(
+    async (rentalId: string, resolution: 'keep_local' | 'accept_cloud'): Promise<void> => {
+      const nowIso = new Date().toISOString();
+      await db.transaction('rw', [db.rentals, db.orderAdjustments], async () => {
+        const order = await db.rentals.get(rentalId);
+        if (!order) return;
+        await db.rentals.update(rentalId, {
+          syncStatus: resolution === 'keep_local' ? 'pending' : 'synced',
+          version: order.version + 1,
+        });
+        await db.orderAdjustments.put({
+          id: uuid(),
+          businessId: DEMO_BUSINESS_ID,
+          rentalId,
+          fieldChanged: 'syncStatus',
+          oldValueJson: JSON.stringify('conflict_pending_review'),
+          newValueJson: JSON.stringify(resolution),
+          reason: `Owner resolved sync conflict (${resolution})`,
+          operatorId: 'usr_owner_001',
+          approvedBy: 'usr_owner_001',
+          createdAt: nowIso,
+        });
+      });
+      await loadFromDb();
+    },
+    [loadFromDb]
+  );
+
   /** Simulates idempotent outbox sync until the backend Fastify API is wired. */
   const syncNow = useCallback(async () => {
     setSyncing(true);
@@ -1001,12 +1306,22 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
     rentals,
     returns,
     payments,
+    orderAdjustments,
+    stockMovements,
+    userPermissions,
     outbox,
     entitlement,
     entitlementDecision,
     ...derived,
     createRental,
     processReturn,
+    updateProductAllocation,
+    updateProductOverride,
+    upsertProduct,
+    deleteProduct,
+    upsertStaffPermission,
+    correctRentalOrder,
+    resolveRentalConflict,
     syncNow,
     reload: loadFromDb,
   };

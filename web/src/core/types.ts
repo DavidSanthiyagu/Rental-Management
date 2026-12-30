@@ -71,6 +71,8 @@ export interface RentalProduct {
   overdueRatePerUnit: number;
   preallocatedQty: number;
   usedQty: number;
+  /** Soft-delete flag so historical rentals stay intact (default true). */
+  isActive?: boolean;
 }
 
 export interface PriceSnapshot {

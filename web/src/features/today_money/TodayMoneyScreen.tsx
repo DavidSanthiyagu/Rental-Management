@@ -1,9 +1,10 @@
 import React from 'react';
 import { RefreshCw, CheckCircle2, Clock } from 'lucide-react';
+import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
-import { ta } from '../../core/tamil';
 
 export const TodayMoneyScreen: React.FC = () => {
+  const { t, lang } = useLanguage();
   const {
     todayCashIn,
     todayUpiIn,
@@ -20,32 +21,32 @@ export const TodayMoneyScreen: React.FC = () => {
   return (
     <div className="p-4 pb-24 space-y-4">
       <div className="rounded-3xl bg-teal-700 p-5 text-white shadow-md">
-        <div className="text-sm text-teal-100">{ta.netToday}</div>
+        <div className="text-sm text-teal-100">{t.netToday}</div>
         <div className="mt-1 text-4xl font-extrabold">₹{todayNetMoney.toFixed(0)}</div>
       </div>
 
       <div className="grid grid-cols-3 gap-2.5">
         <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-          <div className="text-xs text-slate-500">{ta.cashIn}</div>
+          <div className="text-xs text-slate-500">{t.cashIn}</div>
           <div className="mt-1 text-lg font-bold text-emerald-700">₹{todayCashIn.toFixed(0)}</div>
         </div>
         <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-          <div className="text-xs text-slate-500">{ta.upiIn}</div>
+          <div className="text-xs text-slate-500">{t.upiIn}</div>
           <div className="mt-1 text-lg font-bold text-blue-700">₹{todayUpiIn.toFixed(0)}</div>
         </div>
         <div className="rounded-2xl bg-white border border-slate-200 p-3 text-center shadow-sm">
-          <div className="text-xs text-slate-500">{ta.refundOut}</div>
+          <div className="text-xs text-slate-500">{t.refundOut}</div>
           <div className="mt-1 text-lg font-bold text-red-600">₹{todayRefundsOut.toFixed(0)}</div>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
-          <div className="text-xs text-slate-500">{ta.todayRentals}</div>
+          <div className="text-xs text-slate-500">{t.todayRentals}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{todayRentalsCount}</div>
         </div>
         <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
-          <div className="text-xs text-slate-500">{ta.todayReturns}</div>
+          <div className="text-xs text-slate-500">{t.todayReturns}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900">{todayReturnsCount}</div>
         </div>
       </div>
@@ -58,16 +59,16 @@ export const TodayMoneyScreen: React.FC = () => {
             ) : (
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             )}
-            <span>{ta.outboxQueue}</span>
+            <span>{t.outboxQueue}</span>
           </div>
           <span className="text-xs font-semibold text-slate-600">
-            {queuedSyncCount > 0 ? ta.syncQueued(queuedSyncCount) : ta.allSynced}
+            {queuedSyncCount > 0 ? t.syncQueued(queuedSyncCount) : t.allSynced}
           </span>
         </div>
 
         {lastSuccessfulSyncAt && (
           <div className="text-xs text-slate-500">
-            {ta.lastSync}: {new Date(lastSuccessfulSyncAt).toLocaleString('ta-IN')}
+            {t.lastSync}: {new Date(lastSuccessfulSyncAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
           </div>
         )}
 
@@ -78,7 +79,7 @@ export const TodayMoneyScreen: React.FC = () => {
           className="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white active:bg-slate-800 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-          <span>{syncing ? ta.syncing : ta.syncNow}</span>
+          <span>{syncing ? t.syncing : t.syncNow}</span>
         </button>
       </div>
     </div>

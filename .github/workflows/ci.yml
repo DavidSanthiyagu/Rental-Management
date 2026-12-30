@@ -1,0 +1,43 @@
+name: CI (Typecheck, Unit & E2E Tests)
+
+on:
+  push:
+    branches: [Master, Test]
+  pull_request:
+    branches: [Master]
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+        if: hashFiles('web/playwright.config.ts') != ''
+      - run: npm run test:e2e
+        if: hashFiles('web/playwright.config.ts') != ''
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test

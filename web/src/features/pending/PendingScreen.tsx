@@ -1,19 +1,20 @@
 import React from 'react';
 import { ArrowDownLeft, Cloud, CloudOff } from 'lucide-react';
+import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
-import { ta } from '../../core/tamil';
 
 interface Props {
   onSelectReturn: (rentalId: string) => void;
 }
 
 export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
-  const { pendingRentals } = useRentalStore();
+  const { t, lang } = useLanguage();
+  const { pendingRentals, products } = useRentalStore();
 
   if (pendingRentals.length === 0) {
     return (
       <div className="p-8 text-center text-slate-500 font-semibold">
-        {ta.noPending}
+        {t.noPending}
       </div>
     );
   }
@@ -48,10 +49,10 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
                 }`}
               >
                 {isOverdue
-                  ? ta.overdueBadge
+                  ? t.overdueBadge
                   : r.status === 'partial_return'
-                  ? ta.partialBadge
-                  : ta.activeBadge}
+                  ? t.partialBadge
+                  : t.activeBadge}
               </span>
             </div>
 
@@ -59,12 +60,13 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
               {r.items.map((item) => {
                 const rem = item.qtyRented - item.qtyReturned;
                 if (rem <= 0) return null;
+                const prodMeta = products.find((p) => p.id === item.productId);
                 return (
                   <span
                     key={item.id}
                     className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700"
                   >
-                    {item.productNameTa} × {rem}
+                    {lang === 'ta' ? item.productNameTa : (prodMeta?.nameEn ?? item.productNameTa)} × {rem}
                   </span>
                 );
               })}
@@ -75,15 +77,15 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
                 {r.syncStatus === 'synced' ? (
                   <>
                     <Cloud className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{ta.synced}</span>
+                    <span>{t.synced}</span>
                   </>
                 ) : (
                   <>
                     <CloudOff className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{r.syncStatus === 'conflict_pending_review' ? ta.conflictReview : ta.pendingSync}</span>
+                    <span>{r.syncStatus === 'conflict_pending_review' ? t.conflictReview : t.pendingSync}</span>
                   </>
                 )}
-                <span>• {ta.remainingItems(remainingQty)}</span>
+                <span>• {t.remainingItems(remainingQty)}</span>
               </div>
               <button
                 type="button"
@@ -91,7 +93,7 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
                 className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white active:bg-blue-800"
               >
                 <ArrowDownLeft className="w-3.5 h-3.5" />
-                <span>{ta.returnItem}</span>
+                <span>{t.returnItem}</span>
               </button>
             </div>
           </div>

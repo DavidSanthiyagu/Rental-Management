@@ -1,0 +1,57 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { pool } from '../db.js';
+import { signSessionToken, verifyPin } from '../services/authTokens.js';
+
+const loginSchema = z.object({
+  phone: z.string().min(4),
+  pin: z.string().min(4).max(12),
+});
+
+export async function authRoutes(app: FastifyInstance) {
+  app.post('/auth/login', async (request, reply) => {
+    const parsed = loginSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'INVALID_LOGIN_PAYLOAD' });
+    }
+
+    const { phone, pin } = parsed.data;
+    const res = await pool.query<{
+      id: string;
+      business_id: string | null;
+      role: 'platform_admin' | 'owner' | 'staff';
+      name: string;
+      pin_hash: string;
+      preferred_lang: string;
+      status: string;
+    }>(
+      `SELECT id, business_id, role, name, pin_hash, preferred_lang, status
+       FROM users
+       WHERE phone = $1
+       LIMIT 1`,
+      [phone.trim()]
+    );
+
+    const user = res.rows[0];
+    if (!user || user.status !== 'active' || !verifyPin(pin, user.pin_hash)) {
+      return reply.code(401).send({ error: 'INVALID_CREDENTIALS' });
+    }
+
+    const token = signSessionToken({
+      userId: user.id,
+      businessId: user.business_id,
+      role: user.role,
+    });
+
+    return {
+      token,
+      user: {
+        id: user.id,
+        businessId: user.business_id,
+        role: user.role,
+        name: user.name,
+        preferredLang: user.preferred_lang,
+      },
+    };
+  });
+}

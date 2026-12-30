@@ -1,0 +1,110 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Rental Management PWA — E2E Automation', () => {
+  test('loads Tamil-first home and switches to English (persisted across reload)', async ({ page }) => {
+    await page.goto('/');
+
+    // Tamil defaults
+    await expect(page.getByText('வாடகை கொடுத்தல்').first()).toBeVisible();
+    await expect(page.getByText('திரும்ப பெறுதல்').first()).toBeVisible();
+
+    // Switch to English
+    await page.getByRole('button', { name: 'EN' }).click();
+    await expect(page.getByText('Give Rent').first()).toBeVisible();
+    await expect(page.getByText('Today Money').first()).toBeVisible();
+
+    // Persists across reload
+    await page.reload();
+    await expect(page.getByText('Give Rent').first()).toBeVisible();
+  });
+
+  test('completes 2-step Give Rent flow without mandatory payment on Step 1', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'EN' }).click();
+
+    await page.getByRole('button', { name: /Give Rent/i }).first().click();
+
+    // Checkout timestamp visible
+    await expect(page.getByText('Given at')).toBeVisible();
+
+    // Step 1 should NOT show payment inputs
+    await expect(page.getByPlaceholder('Paid now')).toHaveCount(0);
+
+    // Select 1 unit of first product
+    const plusButtons = page.locator('button').filter({ has: page.locator('svg.lucide-plus') });
+    await plusButtons.first().click();
+
+    await page.getByPlaceholder('Customer name').fill('E2E Test Customer');
+    await page.getByPlaceholder('Phone number').fill('9000012345');
+
+    // Move to Step 2 Summary
+    await page.getByRole('button', { name: /Next: Summary/i }).click();
+    await expect(page.getByText('Rental Summary')).toBeVisible();
+    await expect(page.getByText('E2E Test Customer')).toBeVisible();
+    await expect(page.getByText(/Advance payment \(optional/i)).toBeVisible();
+
+    // Submit with default unpaid (0)
+    await page.getByRole('button', { name: /Submit & Save Rental/i }).click();
+
+    // Redirects to Pending and shows the new rental
+    await expect(page.getByText('E2E Test Customer')).toBeVisible();
+  });
+
+  test('calculates auto rent on Return and allows manual edit + reset', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'EN' }).click();
+
+    await page.getByRole('button', { name: /Return/i }).first().click();
+
+    await expect(page.getByText('Given at')).toBeVisible();
+    await expect(page.getByText('Return time')).toBeVisible();
+    await expect(page.getByText(/Auto-calculated rent/i)).toBeVisible();
+
+    const collectInput = page.getByLabel(/Collect now/i);
+    await expect(collectInput).toBeVisible();
+    const autoValue = await collectInput.inputValue();
+
+    // Manually override
+    await collectInput.fill('99');
+    await expect(page.getByRole('button', { name: 'Use auto' })).toBeVisible();
+
+    // Reset back to auto value
+    await page.getByRole('button', { name: 'Use auto' }).click();
+    await expect(collectInput).toHaveValue(autoValue);
+  });
+
+  test('Owner Portal can add and delete an unused catalog item', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Owner', exact: true }).click();
+    await page.getByRole('button', { name: 'Items', exact: true }).click();
+
+    await page.getByPlaceholder('e.g., பிளாஸ்டிக் சேர்').fill('சோதனை பொருள்');
+    await page.getByPlaceholder('e.g., Plastic Chair').fill('E2E Bench');
+    await page.getByRole('button', { name: 'Add Item' }).click();
+
+    await expect(page.getByText('E2E Bench')).toBeVisible();
+
+    // Delete the newly added unused item
+    const row = page.locator('div').filter({ hasText: 'E2E Bench' }).filter({
+      has: page.locator('button[title="Delete or archive item"]'),
+    }).last();
+    await row.locator('button[title="Delete or archive item"]').click();
+    await expect(page.getByText('E2E Bench')).toHaveCount(0);
+  });
+
+  test('Platform Admin Portal renders all 6 screens and logs audit on plan creation', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Admin', exact: true }).click();
+
+    for (const tabName of ['Plans', 'Businesses', 'Promotions', 'Payments', 'Reports', 'Audit']) {
+      await expect(page.getByRole('button', { name: tabName, exact: true })).toBeVisible();
+    }
+
+    await page.getByPlaceholder('Plan name').fill('E2E Custom Plan');
+    await page.getByRole('button', { name: 'Create Plan' }).click();
+    await expect(page.getByText('E2E Custom Plan')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Audit', exact: true }).click();
+    await expect(page.getByText(/E2E Custom Plan/).first()).toBeVisible();
+  });
+});

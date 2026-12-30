@@ -1,8 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Camera, CheckCircle2, Minus, Plus, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  Minus,
+  Plus,
+  ShieldAlert,
+} from 'lucide-react';
+import { useLanguage } from '../../core/i18n';
 import { ProductIcon } from '../../core/ProductIcon';
 import { pricingEngine, useRentalStore } from '../../core/rentalStore';
-import { ta } from '../../core/tamil';
 import type { PaymentMethod, RentalMode } from '../../core/types';
 
 interface Props {
@@ -10,13 +18,22 @@ interface Props {
 }
 
 export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
+  const { t, lang } = useLanguage();
   const { products, entitlementDecision, createRental } = useRentalStore();
+  const activeProducts = useMemo(
+    () => products.filter((p) => p.isActive !== false),
+    [products]
+  );
+
+  const [step, setStep] = useState<'form' | 'summary'>('form');
   const [selectedQty, setSelectedQty] = useState<Record<string, number>>({});
   const [mode, setMode] = useState<RentalMode>('daily');
   const [duration, setDuration] = useState(1);
+  const [checkoutTime] = useState(() => new Date());
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerPhoto, setCustomerPhoto] = useState<File | null>(null);
+  const [showOptionalPayment, setShowOptionalPayment] = useState(false);
   const [paidNow, setPaidNow] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [error, setError] = useState<string | null>(null);
@@ -24,20 +41,29 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
 
   const blocked = entitlementDecision ? !entitlementDecision.canCreateNewRental : false;
 
+  const lineItems = useMemo(() => {
+    return activeProducts
+      .map((product) => {
+        const qty = selectedQty[product.id] ?? 0;
+        if (qty <= 0) return null;
+        const snap = pricingEngine.snapshotFor(product, mode);
+        const lineRent = Math.max(snap.minCharge, snap.unitRate * qty * duration);
+        const lineDeposit = snap.depositPerUnit * qty;
+        return { product, qty, snap, lineRent, lineDeposit };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [activeProducts, selectedQty, mode, duration]);
+
   const totals = useMemo(() => {
-    let rent = 0;
-    let deposit = 0;
-    let count = 0;
-    for (const p of products) {
-      const qty = selectedQty[p.id] ?? 0;
-      if (qty <= 0) continue;
-      const snap = pricingEngine.snapshotFor(p, mode);
-      rent += Math.max(snap.minCharge, snap.unitRate * qty * duration);
-      deposit += snap.depositPerUnit * qty;
-      count += qty;
-    }
-    return { rent, deposit, count };
-  }, [products, selectedQty, mode, duration]);
+    return lineItems.reduce(
+      (acc, item) => ({
+        rent: acc.rent + item.lineRent,
+        deposit: acc.deposit + item.lineDeposit,
+        count: acc.count + item.qty,
+      }),
+      { rent: 0, deposit: 0, count: 0 }
+    );
+  }, [lineItems]);
 
   const adjustQty = (productId: string, delta: number, maxAvail: number) => {
     setSelectedQty((prev) => {
@@ -46,13 +72,18 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (totals.count === 0) {
-      setError(ta.noItemsSelected);
+      setError(t.noItemsSelected);
       return;
     }
+    setStep('summary');
+  };
+
+  const handleSubmit = async () => {
+    setError(null);
     setSaving(true);
     try {
       await createRental({
@@ -62,7 +93,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         selectedQtyByProductId: selectedQty,
         mode,
         durationUnits: duration,
-        paidNow: Number(paidNow) || 0,
+        paidNow: showOptionalPayment ? Number(paidNow) || 0 : 0,
         paymentMethod,
       });
       onDone();
@@ -79,15 +110,149 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         <div className="mx-auto w-16 h-16 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
           <ShieldAlert className="w-8 h-8" />
         </div>
-        <p className="text-base font-semibold text-slate-800">{ta.expiredBlockedNew}</p>
+        <p className="text-base font-semibold text-slate-800">{t.expiredBlockedNew}</p>
       </div>
     );
   }
 
+  // Step 2: Summary + optional payment + Submit
+  if (step === 'summary') {
+    return (
+      <div className="p-4 pb-28 space-y-4">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setStep('form')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-bold text-slate-800 active:bg-slate-300"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.backEdit}</span>
+          </button>
+          <h2 className="text-base font-extrabold text-slate-900">{t.summaryTitle}</h2>
+          <div className="w-16" />
+        </div>
+
+        {/* Customer summary */}
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-1 shadow-sm">
+          <div className="font-bold text-sm text-slate-900">
+            {customerName.trim() || (lang === 'ta' ? 'வாடிக்கையாளர்' : 'Walk-in Customer')}
+          </div>
+          {customerPhone.trim() && (
+            <div className="text-xs text-slate-600">{customerPhone.trim()}</div>
+          )}
+          <div className="text-xs text-slate-500">
+            {duration} {mode === 'daily' ? t.modeDaily : t.modeHourly}
+            {customerPhoto ? ` • 📷 ${customerPhoto.name}` : ''}
+          </div>
+          <div className="text-xs text-emerald-700 font-semibold">
+            {t.givenAt}: {checkoutTime.toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+          </div>
+        </div>
+
+        {/* Selected items breakdown */}
+        <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5 shadow-sm">
+          {lineItems.map(({ product, qty, snap, lineRent }) => (
+            <div
+              key={product.id}
+              className="flex items-center justify-between text-sm border-b border-slate-100 pb-2 last:border-b-0 last:pb-0"
+            >
+              <div>
+                <div className="font-bold text-slate-900">
+                  {lang === 'ta' ? product.nameTa : product.nameEn} × {qty}
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  ₹{snap.unitRate}/{mode === 'daily' ? t.modeDaily : t.modeHourly} × {duration} ·{' '}
+                  {t.priceSourceLabels[snap.source]}
+                </div>
+              </div>
+              <div className="font-bold text-slate-900">₹{lineRent.toFixed(0)}</div>
+            </div>
+          ))}
+
+          <div className="pt-2 border-t border-slate-200 space-y-1.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-600">{t.rentTotal}</span>
+              <span className="font-extrabold text-slate-900">₹{totals.rent.toFixed(0)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">{t.depositTotal}</span>
+              <span className="font-bold text-slate-800">₹{totals.deposit.toFixed(0)}</span>
+            </div>
+            <p className="text-[11px] text-emerald-800">{t.priceSnapshotNote}</p>
+          </div>
+        </div>
+
+        {/* Optional payment (normally paid on return) */}
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
+          <label className="flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showOptionalPayment}
+              onChange={(e) => setShowOptionalPayment(e.target.checked)}
+              className="w-4 h-4 accent-emerald-700"
+            />
+            <span>{t.optionalPayment}</span>
+          </label>
+
+          {showOptionalPayment && (
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                value={paidNow}
+                onChange={(e) => setPaidNow(e.target.value)}
+                placeholder={t.paidNow}
+                className="rounded-xl border border-emerald-300 bg-white px-3 py-2.5 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-white border border-emerald-200 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('cash')}
+                  className={`rounded-lg ${
+                    paymentMethod === 'cash' ? 'bg-emerald-700 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {t.cash}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('upi')}
+                  className={`rounded-lg ${
+                    paymentMethod === 'upi' ? 'bg-emerald-700 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {t.upi}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleSubmit()}
+          className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-700 py-3.5 text-base font-bold text-white shadow-md active:bg-emerald-800 disabled:opacity-60"
+        >
+          <CheckCircle2 className="w-5 h-5" />
+          <span>{t.submitRental}</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Step 1: Select items + customer details (no payment inputs here)
   return (
-    <form onSubmit={handleSave} className="p-4 pb-28 space-y-4">
+    <form onSubmit={handleNext} className="p-4 pb-28 space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-900">{ta.selectItems}</h2>
+        <h2 className="text-lg font-bold text-slate-900">{t.selectItems}</h2>
         <div className="inline-flex rounded-xl bg-slate-200 p-1 text-sm font-semibold">
           <button
             type="button"
@@ -96,7 +261,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
               mode === 'daily' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
             }`}
           >
-            {ta.modeDaily}
+            {t.modeDaily}
           </button>
           <button
             type="button"
@@ -105,13 +270,13 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
               mode === 'hourly' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
             }`}
           >
-            {ta.modeHourly}
+            {t.modeHourly}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {products.map((product) => {
+        {activeProducts.map((product) => {
           const avail = product.preallocatedQty - product.usedQty;
           const qty = selectedQty[product.id] ?? 0;
           const snap = pricingEngine.snapshotFor(product, mode);
@@ -130,16 +295,18 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
                   <ProductIcon iconKey={product.iconKey} className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-bold text-sm text-slate-900 truncate">{product.nameTa}</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {lang === 'ta' ? product.nameTa : product.nameEn}
+                  </div>
                   <div className="text-xs text-slate-500">
-                    ₹{snap.unitRate}/{mode === 'daily' ? ta.modeDaily : ta.modeHourly}
+                    ₹{snap.unitRate}/{mode === 'daily' ? t.modeDaily : t.modeHourly}
                   </div>
                 </div>
               </div>
               <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
-                <span>{ta.availableQty(avail)}</span>
-                <span className="truncate max-w-[85px]" title={ta.priceSourceLabels[snap.source]}>
-                  {ta.priceSourceLabels[snap.source]}
+                <span>{t.availableQty(avail)}</span>
+                <span className="truncate max-w-[85px]" title={t.priceSourceLabels[snap.source]}>
+                  {t.priceSourceLabels[snap.source]}
                 </span>
               </div>
               <div className="flex items-center justify-between rounded-xl bg-slate-100 p-1">
@@ -166,9 +333,16 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
 
       {/* Duration & Customer */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between">
+          <span className="font-semibold">{t.givenAt}</span>
+          <span className="font-bold">
+            {checkoutTime.toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
+          </span>
+        </div>
+
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-slate-700">
-            {mode === 'daily' ? ta.durationDays : ta.durationHours}
+            {mode === 'daily' ? t.durationDays : t.durationHours}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -193,19 +367,19 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
           type="text"
           value={customerName}
           onChange={(e) => setCustomerName(e.target.value)}
-          placeholder={ta.customerName}
+          placeholder={t.customerName}
           className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
         />
         <input
           type="tel"
           value={customerPhone}
           onChange={(e) => setCustomerPhone(e.target.value)}
-          placeholder={ta.customerPhone}
+          placeholder={t.customerPhone}
           className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-emerald-600 focus:outline-none"
         />
         <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 py-2.5 text-sm font-medium text-slate-700 cursor-pointer">
           <Camera className="w-4 h-4 text-emerald-700" />
-          <span>{customerPhoto ? customerPhoto.name : ta.customerPhoto}</span>
+          <span>{customerPhoto ? customerPhoto.name : t.customerPhoto}</span>
           <input
             type="file"
             accept="image/*"
@@ -216,51 +390,6 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
         </label>
       </div>
 
-      {/* Summary & Payment */}
-      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
-        <div className="flex justify-between text-sm">
-          <span className="text-slate-700">{ta.rentTotal}</span>
-          <span className="font-bold text-slate-900">₹{totals.rent.toFixed(0)}</span>
-        </div>
-        <div className="flex justify-between text-sm">
-          <span className="text-slate-700">{ta.depositTotal}</span>
-          <span className="font-bold text-slate-900">₹{totals.deposit.toFixed(0)}</span>
-        </div>
-        <p className="text-[11px] text-emerald-800">{ta.priceSnapshotNote}</p>
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={paidNow}
-            onChange={(e) => setPaidNow(e.target.value)}
-            placeholder={ta.paidNow}
-            className="rounded-xl border border-emerald-300 bg-white px-3 py-2.5 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
-          />
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-white border border-emerald-200 p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('cash')}
-              className={`rounded-lg ${
-                paymentMethod === 'cash' ? 'bg-emerald-700 text-white' : 'text-slate-600'
-              }`}
-            >
-              {ta.cash}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaymentMethod('upi')}
-              className={`rounded-lg ${
-                paymentMethod === 'upi' ? 'bg-emerald-700 text-white' : 'text-slate-600'
-              }`}
-            >
-              {ta.upi}
-            </button>
-          </div>
-        </div>
-      </div>
-
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
           {error}
@@ -269,11 +398,13 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
 
       <button
         type="submit"
-        disabled={saving}
-        className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-700 py-3.5 text-base font-bold text-white shadow-md active:bg-emerald-800 disabled:opacity-60"
+        className="w-full flex items-center justify-center gap-2 rounded-2xl bg-emerald-700 py-3.5 text-base font-bold text-white shadow-md active:bg-emerald-800"
       >
-        <CheckCircle2 className="w-5 h-5" />
-        <span>{ta.saveOffline}</span>
+        <span>
+          {t.nextSummary}
+          {totals.count > 0 ? ` (${totals.count} · ₹${totals.rent.toFixed(0)})` : ''}
+        </span>
+        <ArrowRight className="w-5 h-5" />
       </button>
     </form>
   );

@@ -5,8 +5,8 @@ import {
   Clock,
   Wallet,
 } from 'lucide-react';
+import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
-import { ta } from '../../core/tamil';
 import type { StaffTab } from '../../core/types';
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
 }
 
 export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
+  const { t, lang } = useLanguage();
   const { pendingRentals, todayNetMoney, entitlementDecision } = useRentalStore();
   const overdueCount = pendingRentals.filter(
     (r) => Date.parse(r.expectedReturnAt) < Date.now()
@@ -31,33 +32,33 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
   }> = [
     {
       tab: 'give_rent',
-      label: ta.giveRent,
+      label: t.giveRent,
       bg: giveRentBlocked ? 'bg-slate-400' : 'bg-emerald-700 active:bg-emerald-800',
       icon: <ArrowUpRight className="w-10 h-10" />,
-      badge: giveRentBlocked ? 'நிறுத்தம்' : undefined,
+      badge: giveRentBlocked ? (lang === 'ta' ? 'நிறுத்தம்' : 'Paused') : undefined,
     },
     {
       tab: 'return',
-      label: ta.returnItem,
+      label: t.returnItem,
       bg: 'bg-blue-700 active:bg-blue-800',
       icon: <ArrowDownLeft className="w-10 h-10" />,
       badge: pendingRentals.length > 0 ? `${pendingRentals.length}` : undefined,
     },
     {
       tab: 'pending',
-      label: ta.pending,
+      label: t.pending,
       bg: overdueCount > 0 ? 'bg-red-600 active:bg-red-700' : 'bg-amber-600 active:bg-amber-700',
       icon: <Clock className="w-10 h-10" />,
       badge:
         overdueCount > 0
-          ? `${overdueCount} ${ta.overdueBadge}`
+          ? `${overdueCount} ${t.overdueBadge}`
           : pendingRentals.length > 0
           ? `${pendingRentals.length}`
           : undefined,
     },
     {
       tab: 'today_money',
-      label: ta.todayMoney,
+      label: t.todayMoney,
       bg: 'bg-teal-700 active:bg-teal-800',
       icon: <Wallet className="w-10 h-10" />,
       badge: `₹${todayNetMoney.toFixed(0)}`,
