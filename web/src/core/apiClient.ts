@@ -152,6 +152,26 @@ export async function loginWithPin(
   });
 }
 
+export async function resetOwnerPin(
+  baseUrl: string,
+  phone: string,
+  newPin: string
+): Promise<{ ok: true }> {
+  const res = await fetch(`${baseUrl}/auth/reset-owner-pin`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phone.trim(), newPin: newPin.trim() }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error) {
+      throw new Error(body.error);
+    }
+    throw new Error(`API_ERROR_${res.status}`);
+  }
+  return (await res.json()) as { ok: true };
+}
+
 export async function fetchPublicKeyJwk(baseUrl: string): Promise<JsonWebKey> {
   const data = await fetchJson<{ jwk: JsonWebKey }>(`${baseUrl}/entitlements/public-key`);
   return data.jwk;
@@ -247,6 +267,7 @@ export interface AdminBusinessApiItem {
   branch_count: number;
   device_count: number;
   active_users?: number;
+  owner_phone?: string | null;
   last_sync_at: string | null;
   plan_id?: string | null;
   plan_name?: string | null;
@@ -321,6 +342,31 @@ export interface AdminBusinessOverviewResponse {
   }>;
   payments: Array<{ direction: string; method: string; amount: number }>;
   returnsCount: number;
+}
+
+export async function resetAdminOwnerCredentials(
+  baseUrl: string,
+  token: string,
+  businessId: string,
+  payload: { ownerPhone?: string; ownerPin?: string }
+): Promise<{ ok: true; businessId: string; ownerId: string; ownerPhone: string }> {
+  const res = await fetch(
+    `${baseUrl}/admin/businesses/${encodeURIComponent(businessId)}/owner-credentials`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error) throw new Error(body.error);
+    throw new Error(`API_ERROR_${res.status}`);
+  }
+  return (await res.json()) as { ok: true; businessId: string; ownerId: string; ownerPhone: string };
 }
 
 export async function fetchAdminBusinessOverview(

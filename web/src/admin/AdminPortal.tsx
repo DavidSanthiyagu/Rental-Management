@@ -9,6 +9,7 @@ import {
   CreditCard,
   Eye,
   History,
+  KeyRound,
   Layers,
   OctagonX,
   Pencil,
@@ -24,6 +25,7 @@ import {
   getApiToken,
   listAdminBusinesses,
   resetAdminBusiness,
+  resetAdminOwnerCredentials,
   sendAdminBusinessControl,
   updateAdminBusiness,
   type AdminBusinessApiItem,
@@ -95,6 +97,8 @@ export const AdminPortal: React.FC = () => {
   const [qrMessage, setQrMessage] = useState('Renewal payment due. Please scan QR and pay to continue.');
   const [qrImageUrl, setQrImageUrl] = useState('');
   const [stopReason, setStopReason] = useState('');
+  const [resetOwnerPhone, setResetOwnerPhone] = useState('');
+  const [resetOwnerPin, setResetOwnerPin] = useState('');
   const [ownerPreview, setOwnerPreview] = useState<AdminBusinessOverviewResponse | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
@@ -108,6 +112,7 @@ export const AdminPortal: React.FC = () => {
     branchCount: Number(b.branch_count) || 0,
     deviceCount: Number(b.device_count) || 0,
     activeUsers: Number(b.active_users) || 1,
+    ownerPhone: b.owner_phone ?? undefined,
     planId: b.plan_id ?? 'plan_trial',
     subscriptionStatus: (b.subscription_status as SubscriptionState | null) ?? 'trial',
     validUntil: b.valid_until ?? new Date(Date.now() + 30 * 86400_000).toISOString(),
@@ -1008,6 +1013,80 @@ export const AdminPortal: React.FC = () => {
           }
         };
 
+        const handleResetOwnerCredentials = async (e: React.FormEvent) => {
+          e.preventDefault();
+          const nextPhone = resetOwnerPhone.trim();
+          const nextPin = resetOwnerPin.trim();
+          if (!nextPhone && !nextPin) {
+            setBizNotice({
+              kind: 'err',
+              text: 'Enter a new owner username/phone, a new PIN, or both.',
+            });
+            return;
+          }
+          if (nextPin && (nextPin.length < 4 || nextPin.length > 12)) {
+            setBizNotice({
+              kind: 'err',
+              text: 'New owner PIN must be 4 to 12 characters.',
+            });
+            return;
+          }
+
+          setBizSaving(true);
+          setBizNotice(null);
+          try {
+            if (canSyncCloud && apiBaseUrl && apiToken) {
+              const res = await resetAdminOwnerCredentials(apiBaseUrl, apiToken, biz.id, {
+                ...(nextPhone ? { ownerPhone: nextPhone } : {}),
+                ...(nextPin ? { ownerPin: nextPin } : {}),
+              });
+              setBusinesses((prev) =>
+                prev.map((x) => (x.id === biz.id ? { ...x, ownerPhone: res.ownerPhone } : x))
+              );
+              setBizNotice({
+                kind: 'ok',
+                text: `Owner credentials updated in cloud DB. Username: "${res.ownerPhone}"${
+                  nextPin ? ' (PIN reset).' : '.'
+                }`,
+              });
+            } else {
+              if (nextPhone) {
+                setBusinesses((prev) =>
+                  prev.map((x) => (x.id === biz.id ? { ...x, ownerPhone: nextPhone } : x))
+                );
+              }
+              setBizNotice({
+                kind: 'warn',
+                text: 'Updated locally (log in as real Platform Admin to update Neon DB).',
+              });
+            }
+
+            logAudit({
+              entityType: 'owner_credentials',
+              entityId: biz.id,
+              action: 'reset_owner_credentials',
+              oldValue: biz.ownerPhone ?? '—',
+              newValue: `${nextPhone || biz.ownerPhone || 'unchanged'}${nextPin ? ' + PIN reset' : ''}`,
+              reason: 'Admin reset owner login credentials',
+            });
+            setResetOwnerPhone('');
+            setResetOwnerPin('');
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '';
+            setBizNotice({
+              kind: 'err',
+              text:
+                msg === 'USERNAME_TAKEN'
+                  ? 'That username/phone is already used by another account.'
+                  : msg === 'OWNER_NOT_FOUND'
+                  ? 'No owner account found for this business.'
+                  : 'Failed to reset owner credentials in cloud DB.',
+            });
+          } finally {
+            setBizSaving(false);
+          }
+        };
+
         return (
           <div className="space-y-4">
             <button
@@ -1210,6 +1289,53 @@ export const AdminPortal: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {/* Reset Owner Username & PIN */}
+            <form
+              onSubmit={(e) => void handleResetOwnerCredentials(e)}
+              className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
+            >
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-indigo-700" />
+                Reset Owner Login (Username &amp; PIN)
+              </h3>
+              <div className="text-xs text-slate-600">
+                Current owner username:{' '}
+                <strong className="font-mono text-slate-900">{biz.ownerPhone || '—'}</strong>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="text-xs text-slate-600 space-y-1">
+                  <span className="font-semibold">New Username / Phone (optional)</span>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    value={resetOwnerPhone}
+                    onChange={(e) => setResetOwnerPhone(e.target.value)}
+                    placeholder={biz.ownerPhone || 'e.g. makizhtest or 9876543210'}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="text-xs text-slate-600 space-y-1">
+                  <span className="font-semibold">New PIN (4+ digits, optional)</span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="new-password"
+                    value={resetOwnerPin}
+                    onChange={(e) => setResetOwnerPin(e.target.value)}
+                    placeholder="••••"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 tracking-widest"
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={bizSaving}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+              >
+                Reset Owner Credentials
+              </button>
+            </form>
 
             {/* Push Renewal Notification */}
             <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
