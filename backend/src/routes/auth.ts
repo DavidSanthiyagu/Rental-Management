@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool } from '../db.js';
-import { signSessionToken, verifyPin } from '../services/authTokens.js';
+import { hashPin, signSessionToken, verifyPin } from '../services/authTokens.js';
 
 const loginSchema = z.object({
   phone: z.string().min(4),
@@ -72,5 +72,36 @@ export async function authRoutes(app: FastifyInstance) {
         },
       },
     };
+  });
+
+  const resetOwnerPinSchema = z.object({
+    phone: z.string().min(2),
+    newPin: z.string().min(4).max(12),
+  });
+
+  app.post('/auth/reset-owner-pin', async (request, reply) => {
+    const parsed = resetOwnerPinSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'INVALID_RESET_PAYLOAD' });
+    }
+
+    const username = parsed.data.phone.trim();
+    const res = await pool.query<{ id: string; role: string; status: string }>(
+      `SELECT id, role, status FROM users WHERE phone = $1 LIMIT 1`,
+      [username]
+    );
+    const user = res.rows[0];
+    if (!user || user.status !== 'active') {
+      return reply.code(404).send({ error: 'OWNER_NOT_FOUND' });
+    }
+    if (user.role !== 'owner') {
+      return reply.code(403).send({ error: 'OWNER_ONLY_RESET' });
+    }
+
+    await pool.query(
+      `UPDATE users SET pin_hash = $2 WHERE id = $1 AND role = 'owner'`,
+      [user.id, hashPin(parsed.data.newPin.trim())]
+    );
+    return { ok: true };
   });
 }

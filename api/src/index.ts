@@ -118,6 +118,37 @@ app.post('/auth/login', async (c) => {
   });
 });
 
+const resetOwnerPinSchema = z.object({
+  phone: z.string().min(2),
+  newPin: z.string().min(4).max(12),
+});
+
+app.post('/auth/reset-owner-pin', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = resetOwnerPinSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'INVALID_RESET_PAYLOAD' }, 400);
+
+  const username = parsed.data.phone.trim();
+  const sql = getSql(c.env);
+  const rows = await sql(
+    `SELECT id, role, status FROM users WHERE phone = $1 LIMIT 1`,
+    [username]
+  );
+  const user = rows[0] as { id: string; role: string; status: string } | undefined;
+  if (!user || user.status !== 'active') {
+    return c.json({ error: 'OWNER_NOT_FOUND' }, 404);
+  }
+  if (user.role !== 'owner') {
+    return c.json({ error: 'OWNER_ONLY_RESET' }, 403);
+  }
+
+  await sql(
+    `UPDATE users SET pin_hash = $2 WHERE id = $1 AND role = 'owner'`,
+    [user.id, hashPin(parsed.data.newPin.trim())]
+  );
+  return c.json({ ok: true });
+});
+
 // ---------------------------------------------------------------------------
 // Owner Routes (Branches, Products, Staff)
 // ---------------------------------------------------------------------------
@@ -646,6 +677,7 @@ app.get('/admin/businesses', async (c) => {
             (SELECT COUNT(*)::int FROM branches br WHERE br.business_id = b.id) AS branch_count,
             (SELECT COUNT(*)::int FROM devices d WHERE d.business_id = b.id AND d.is_active) AS device_count,
             (SELECT COUNT(*)::int FROM users u WHERE u.business_id = b.id AND u.status = 'active') AS active_users,
+            (SELECT u.phone FROM users u WHERE u.business_id = b.id AND u.role = 'owner' ORDER BY u.created_at ASC LIMIT 1) AS owner_phone,
             (SELECT MAX(d.last_sync_at) FROM devices d WHERE d.business_id = b.id) AS last_sync_at,
             bs.plan_id, sp.name AS plan_name, sp.billing_cycle,
             bs.status AS subscription_status, bs.is_complimentary, bs.is_lifetime,
@@ -730,6 +762,7 @@ app.patch('/admin/businesses/:businessId', async (c) => {
             (SELECT COUNT(*)::int FROM branches br WHERE br.business_id = b.id) AS branch_count,
             (SELECT COUNT(*)::int FROM devices d WHERE d.business_id = b.id AND d.is_active) AS device_count,
             (SELECT COUNT(*)::int FROM users u WHERE u.business_id = b.id AND u.status = 'active') AS active_users,
+            (SELECT u.phone FROM users u WHERE u.business_id = b.id AND u.role = 'owner' ORDER BY u.created_at ASC LIMIT 1) AS owner_phone,
             (SELECT MAX(d.last_sync_at) FROM devices d WHERE d.business_id = b.id) AS last_sync_at,
             bs.plan_id, sp.name AS plan_name, sp.billing_cycle, bs.status AS subscription_status,
             bs.is_complimentary, bs.is_lifetime, bs.valid_until, bs.entitlements_override_json
@@ -789,6 +822,53 @@ app.post('/admin/businesses/:businessId/control', async (c) => {
 
   await sql(`UPDATE business_subscriptions SET entitlements_override_json = $2::jsonb, version = version + 1, updated_at = now() WHERE business_id = $1`, [businessId, JSON.stringify(current)]);
   return c.json({ ok: true, businessId, notice: current.__notice ?? null, paymentQr: current.__paymentQr ?? null });
+});
+
+app.post('/admin/businesses/:businessId/owner-credentials', async (c) => {
+  const session = c.get('session');
+  if (session.role !== 'platform_admin') return c.json({ error: 'PLATFORM_ADMIN_ONLY' }, 403);
+  const businessId = c.req.param('businessId');
+  const schema = z.object({
+    ownerPhone: z.string().min(2).max(60).optional(),
+    ownerPin: z.string().min(4).max(12).optional(),
+  });
+  const parsed = schema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'INVALID_CREDENTIALS_PAYLOAD' }, 400);
+
+  const nextPhone = parsed.data.ownerPhone?.trim() || null;
+  const nextPin = parsed.data.ownerPin?.trim() || null;
+  if (!nextPhone && !nextPin) return c.json({ error: 'INVALID_CREDENTIALS_PAYLOAD' }, 400);
+
+  const sql = getSql(c.env);
+  const ownerRows = await sql(
+    `SELECT id, phone FROM users WHERE business_id = $1 AND role = 'owner' ORDER BY created_at ASC LIMIT 1`,
+    [businessId]
+  );
+  if (ownerRows.length === 0) return c.json({ error: 'OWNER_NOT_FOUND' }, 404);
+  const ownerId = String(ownerRows[0].id);
+
+  if (nextPhone) {
+    const conflict = await sql(
+      `SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`,
+      [nextPhone, ownerId]
+    );
+    if (conflict.length > 0) return c.json({ error: 'USERNAME_TAKEN' }, 409);
+  }
+
+  await sql(
+    `UPDATE users SET
+       phone = COALESCE($2, phone),
+       pin_hash = COALESCE($3, pin_hash)
+     WHERE id = $1 AND business_id = $4 AND role = 'owner'`,
+    [ownerId, nextPhone, nextPin ? hashPin(nextPin) : null, businessId]
+  );
+
+  return c.json({
+    ok: true,
+    businessId,
+    ownerId,
+    ownerPhone: nextPhone ?? String(ownerRows[0].phone),
+  });
 });
 
 app.get('/admin/businesses/:businessId/overview', async (c) => {

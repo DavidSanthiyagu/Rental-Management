@@ -82,6 +82,7 @@ export async function adminRoutes(app: FastifyInstance) {
         (SELECT COUNT(*)::int FROM branches br WHERE br.business_id = b.id) AS branch_count,
         (SELECT COUNT(*)::int FROM devices d WHERE d.business_id = b.id AND d.is_active) AS device_count,
         (SELECT COUNT(*)::int FROM users u WHERE u.business_id = b.id AND u.status = 'active') AS active_users,
+        (SELECT u.phone FROM users u WHERE u.business_id = b.id AND u.role = 'owner' ORDER BY u.created_at ASC LIMIT 1) AS owner_phone,
         (SELECT MAX(d.last_sync_at) FROM devices d WHERE d.business_id = b.id) AS last_sync_at,
         bs.plan_id,
         sp.name AS plan_name,
@@ -510,6 +511,96 @@ export async function adminRoutes(app: FastifyInstance) {
         businessId,
         notice: current.__notice ?? null,
         paymentQr: current.__paymentQr ?? null,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  });
+
+  /**
+   * Resets a business owner's login username/phone and/or PIN (platform admin only, audited).
+   */
+  app.post('/admin/businesses/:businessId/owner-credentials', async (request, reply) => {
+    if (request.session?.role !== 'platform_admin') {
+      return reply.code(403).send({ error: 'PLATFORM_ADMIN_ONLY' });
+    }
+
+    const { businessId } = request.params as { businessId: string };
+    const schema = z.object({
+      ownerPhone: z.string().min(2).max(60).optional(),
+      ownerPin: z.string().min(4).max(12).optional(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'INVALID_CREDENTIALS_PAYLOAD' });
+    }
+
+    const nextPhone = parsed.data.ownerPhone?.trim() || null;
+    const nextPin = parsed.data.ownerPin?.trim() || null;
+    if (!nextPhone && !nextPin) {
+      return reply.code(400).send({ error: 'INVALID_CREDENTIALS_PAYLOAD' });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.current_business_id', $1, true)`, [businessId]);
+
+      const ownerRes = await client.query<{ id: string; phone: string }>(
+        `SELECT id, phone FROM users WHERE business_id = $1 AND role = 'owner' ORDER BY created_at ASC LIMIT 1`,
+        [businessId]
+      );
+      if (ownerRes.rowCount === 0) {
+        await client.query('ROLLBACK');
+        return reply.code(404).send({ error: 'OWNER_NOT_FOUND' });
+      }
+      const owner = ownerRes.rows[0];
+
+      if (nextPhone) {
+        const conflict = await client.query(
+          `SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`,
+          [nextPhone, owner.id]
+        );
+        if ((conflict.rowCount ?? 0) > 0) {
+          await client.query('ROLLBACK');
+          return reply.code(409).send({ error: 'USERNAME_TAKEN' });
+        }
+      }
+
+      await client.query(
+        `UPDATE users SET
+           phone = COALESCE($2, phone),
+           pin_hash = COALESCE($3, pin_hash)
+         WHERE id = $1 AND business_id = $4 AND role = 'owner'`,
+        [owner.id, nextPhone, nextPin ? hashPin(nextPin) : null, businessId]
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (id, business_id, actor_id, actor_role, entity_type, entity_id, action, reason, new_value_json)
+         VALUES ($1, $2, $3, $4, 'owner_credentials', $5, 'reset_owner_credentials', $6, $7)`,
+        [
+          crypto.randomUUID(),
+          businessId,
+          request.session.userId,
+          request.session.role,
+          owner.id,
+          'Admin reset owner login credentials',
+          JSON.stringify({
+            ownerPhone: nextPhone ?? owner.phone,
+            pinReset: Boolean(nextPin),
+          }),
+        ]
+      );
+
+      await client.query('COMMIT');
+      return {
+        ok: true,
+        businessId,
+        ownerId: owner.id,
+        ownerPhone: nextPhone ?? owner.phone,
       };
     } catch (err) {
       await client.query('ROLLBACK');

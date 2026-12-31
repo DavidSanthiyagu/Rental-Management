@@ -25,6 +25,7 @@ export interface AdminBusiness {
   branchCount: number;
   deviceCount: number;
   activeUsers: number;
+  ownerPhone?: string;
   planId: string;
   subscriptionStatus: SubscriptionState;
   validUntil: string;
