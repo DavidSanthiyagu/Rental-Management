@@ -1,10 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Building2,
-  Lightbulb,
-  Package,
   TrendingUp,
-  Users,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
@@ -29,9 +25,18 @@ function periodStartMs(period: ReportPeriod, now: Date): number {
 interface Props {
   period: ReportPeriod;
   branchFilter: string;
+  staffFilterProp?: string;
+  itemFilterProp?: string;
+  section?: 'overview' | 'orders';
 }
 
-export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
+export const OwnerReportsTab: React.FC<Props> = ({
+  period,
+  branchFilter,
+  staffFilterProp,
+  itemFilterProp,
+  section = 'overview',
+}) => {
   const { lang } = useLanguage();
   const s = getOwnerStrings(lang).reports;
   const { branches, products, rentals, returns, payments, userPermissions } = useRentalStore();
@@ -51,18 +56,29 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
     return staffId;
   };
 
-  const [view, setView] = useState<BreakdownView>('branch');
+  const [view] = useState<BreakdownView>('branch');
   const [detailKey, setDetailKey] = useState<KpiDetailKey>(null);
-  const [staffFilter, setStaffFilter] = useState<string>('ALL');
-  const [itemFilter, setItemFilter] = useState<string>('ALL');
+  const [internalStaffFilter, setInternalStaffFilter] = useState<string>('ALL');
+  const [internalItemFilter, setInternalItemFilter] = useState<string>('ALL');
+  const staffFilter = staffFilterProp ?? internalStaffFilter;
+  const itemFilter = itemFilterProp ?? internalItemFilter;
+  const setStaffFilter = setInternalStaffFilter;
+  const setItemFilter = setInternalItemFilter;
 
   const report = useMemo(() => {
     const now = new Date();
     const startMs = periodStartMs(period, now);
     const inBranch = (bId: string) => branchFilter === 'ALL' || bId === branchFilter;
+    const inStaff = (sId: string) => staffFilter === 'ALL' || sId === staffFilter;
+    const inItem = (rItems: typeof rentals[number]['items']) =>
+      itemFilter === 'ALL' || rItems.some((it) => it.productId === itemFilter);
 
     const pRentals = rentals.filter(
-      (r) => inBranch(r.branchId) && Date.parse(r.startAt) >= startMs
+      (r) =>
+        inBranch(r.branchId) &&
+        inStaff(r.staffId) &&
+        inItem(r.items) &&
+        Date.parse(r.startAt) >= startMs
     );
     const rentalBranchById = new Map(rentals.map((r) => [r.id, r.branchId]));
     const pReturns = returns.filter((r) => {
@@ -278,11 +294,12 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
       damagePct,
       topUtilized,
     };
-  }, [period, branchFilter, branches, products, rentals, returns, payments, userPermissions, lang]);
+  }, [period, branchFilter, staffFilter, itemFilter, branches, products, rentals, returns, payments, userPermissions, lang]);
 
   return (
     <div className="space-y-4">
-      {/* Zero-duplicate 6-card Owner KPI grid */}
+      {/* Zero-duplicate 6-card Owner KPI grid (Overview only) */}
+      {section === 'overview' && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
         <button
           type="button"
@@ -364,6 +381,7 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
           </div>
         </div>
       </div>
+      )}
 
       {/* KPI Drill-down Details Modal */}
       {detailKey && (
@@ -581,31 +599,9 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
         </div>
       )}
 
-      {/* Breakdown View Switcher */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {(
-          [
-            { id: 'branch', label: s.viewBranch, icon: <Building2 className="w-3.5 h-3.5" /> },
-            { id: 'staff', label: s.viewStaff, icon: <Users className="w-3.5 h-3.5" /> },
-            { id: 'item', label: s.viewItem, icon: <Package className="w-3.5 h-3.5" /> },
-            { id: 'insights', label: s.viewInsights, icon: <Lightbulb className="w-3.5 h-3.5" /> },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setView(tab.id)}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold border ${
-              view === tab.id
-                ? 'bg-emerald-700 border-emerald-700 text-white'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {tab.icon}
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
+      {/* Breakdown tables (Orders tab only) — controlled by the top filter dropdowns */}
+      {section === 'orders' && (
+      <>
 
       {/* Branch-wise (Excel-like table) */}
       {view === 'branch' && (
@@ -1006,7 +1002,11 @@ export const OwnerReportsTab: React.FC<Props> = ({ period, branchFilter }) => {
       })()}
 
       {/* Business Insights */}
-      {view === 'insights' && (
+      </>
+      )}
+
+      {/* Insights (Overview tab only) */}
+      {section === 'overview' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs space-y-1">
             <div className="font-bold text-emerald-900 flex items-center gap-1.5">

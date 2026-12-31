@@ -7,5 +7,5 @@ interface Props {
 }
 
 export const OwnerOverviewTab: React.FC<Props> = ({ period, branchFilter }) => {
-  return <OwnerReportsTab period={period} branchFilter={branchFilter} />;
+  return <OwnerReportsTab period={period} branchFilter={branchFilter} section="overview" />;
 };
