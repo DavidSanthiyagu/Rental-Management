@@ -29,87 +29,78 @@ export const PendingScreen: React.FC<Props> = ({ onSelectReturn }) => {
   }
 
   return (
-    <div className="p-4 pb-24 space-y-3">
-      {visiblePending.map((r) => {
-        const isOverdue = Date.parse(r.expectedReturnAt) < Date.now();
-        const remainingQty = r.items.reduce(
-          (sum, i) => sum + (i.qtyRented - i.qtyReturned),
-          0
-        );
-        return (
-          <div
-            key={r.id}
-            className={`rounded-2xl border bg-white p-4 shadow-sm space-y-2 ${
-              isOverdue ? 'border-red-300' : 'border-amber-200'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="font-bold text-slate-900">{r.customerName}</div>
-                <div className="text-xs text-slate-500">{r.customerPhone}</div>
-              </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                  isOverdue
-                    ? 'bg-red-100 text-red-700'
-                    : r.status === 'partial_return'
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {isOverdue
-                  ? t.overdueBadge
-                  : r.status === 'partial_return'
-                  ? t.partialBadge
-                  : t.activeBadge}
-              </span>
-            </div>
+    <div className="p-3 pb-24">
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden divide-y divide-slate-200">
+        {visiblePending.map((r) => {
+          const isOverdue = Date.parse(r.expectedReturnAt) < Date.now();
+          const remainingQty = r.items.reduce(
+            (sum, i) => sum + (i.qtyRented - i.qtyReturned),
+            0
+          );
+          const itemSummary = r.items
+            .filter((i) => i.qtyRented - i.qtyReturned > 0)
+            .map((item) => {
+              const rem = item.qtyRented - item.qtyReturned;
+              const prodMeta = products.find((p) => p.id === item.productId);
+              return `${lang === 'ta' ? item.productNameTa : (prodMeta?.nameEn ?? item.productNameTa)} ×${rem}`;
+            })
+            .join(', ');
 
-            <div className="flex flex-wrap gap-1.5">
-              {r.items.map((item) => {
-                const rem = item.qtyRented - item.qtyReturned;
-                if (rem <= 0) return null;
-                const prodMeta = products.find((p) => p.id === item.productId);
-                return (
-                  <span
-                    key={item.id}
-                    className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700"
-                  >
-                    {lang === 'ta' ? item.productNameTa : (prodMeta?.nameEn ?? item.productNameTa)} × {rem}
-                  </span>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          return (
+            <div
+              key={r.id}
+              className={`px-3 py-2 flex items-center gap-2.5 ${
+                isOverdue ? 'bg-red-50/40' : ''
+              }`}
+            >
+              <div className="shrink-0" title={r.syncStatus === 'synced' ? t.synced : t.pendingSync}>
                 {r.syncStatus === 'synced' ? (
-                  <>
-                    <Cloud className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{t.synced}</span>
-                  </>
+                  <Cloud className="w-3.5 h-3.5 text-emerald-600" />
                 ) : (
-                  <>
-                    <CloudOff className="w-3.5 h-3.5 text-amber-600" />
-                    <span>{r.syncStatus === 'conflict_pending_review' ? t.conflictReview : t.pendingSync}</span>
-                  </>
+                  <CloudOff className="w-3.5 h-3.5 text-amber-600" />
                 )}
-                <span>• {t.remainingItems(remainingQty)}</span>
               </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-xs text-slate-900 truncate">
+                    {r.customerName}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      isOverdue
+                        ? 'bg-red-100 text-red-700'
+                        : r.status === 'partial_return'
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {isOverdue
+                      ? t.overdueBadge
+                      : r.status === 'partial_return'
+                      ? t.partialBadge
+                      : t.activeBadge}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {itemSummary || t.remainingItems(remainingQty)}
+                </div>
+              </div>
+
               {canReturn && (
                 <button
                   type="button"
                   onClick={() => onSelectReturn(r.id)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-3 py-1.5 text-xs font-bold text-white active:bg-blue-800"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white active:bg-blue-800"
                 >
-                  <ArrowDownLeft className="w-3.5 h-3.5" />
+                  <ArrowDownLeft className="w-3 h-3" />
                   <span>{t.returnItem}</span>
                 </button>
               )}
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 };

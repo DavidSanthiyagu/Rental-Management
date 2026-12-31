@@ -97,26 +97,6 @@ export const OwnerBranchesTab: React.FC = () => {
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.defaultDaily}</span>
-            <input
-              type="number"
-              min="0"
-              value={defaultDailyRate}
-              onChange={(e) => setDefaultDailyRate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.defaultHourly}</span>
-            <input
-              type="number"
-              min="0"
-              value={defaultHourlyRate}
-              onChange={(e) => setDefaultHourlyRate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </label>
         </div>
 
         {error && <div className="text-xs font-semibold text-red-600">{error}</div>}

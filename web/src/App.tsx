@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   ClipboardList,
   Clock,
+  Globe,
   Home,
   LogOut,
   RefreshCw,
@@ -256,14 +257,15 @@ export default function App() {
           <button
             type="button"
             onClick={toggleLang}
-            className={`rounded-xl px-2 py-1 text-[11px] font-bold transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
               isWide
                 ? 'bg-white/20 text-white active:bg-white/30'
                 : 'bg-slate-50 border border-slate-200 text-slate-700 active:bg-slate-100'
             }`}
             title="Switch language"
           >
-            {lang === 'ta' ? 'EN' : 'தமிழ்'}
+            <Globe className="w-3.5 h-3.5 opacity-75" />
+            <span>{lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
           </button>
 
           {allowedPortals.length > 1 && (
@@ -323,11 +325,28 @@ export default function App() {
               type="button"
               disabled={syncing}
               onClick={() => void syncNow()}
-              className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold shadow-sm transition-colors disabled:opacity-70 ${syncButtonClass}`}
+              aria-label={queuedSyncCount > 0 ? `Sync Now (${queuedSyncCount})` : t.syncNow}
+              className={`relative inline-flex items-center justify-center rounded-full shadow-sm transition-colors disabled:opacity-70 ${
+                isWide
+                  ? `gap-1 px-2.5 py-1.5 text-xs font-bold ${syncButtonClass}`
+                  : hasSyncError
+                  ? 'w-9 h-9 bg-red-50 border border-red-200 text-red-600'
+                  : queuedSyncCount > 0 || !isOnline || syncing
+                  ? 'w-9 h-9 bg-amber-50 border border-amber-300 text-amber-600'
+                  : 'w-9 h-9 bg-white border border-slate-200 text-emerald-600'
+              }`}
               title={hasSyncError ? 'Sync issue' : queuedSyncCount > 0 || !isOnline ? 'Pending sync' : 'Synced'}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
+              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              {isWide ? (
+                <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
+              ) : (
+                queuedSyncCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[9px] font-extrabold text-slate-950 flex items-center justify-center">
+                    {queuedSyncCount}
+                  </span>
+                )
+              )}
             </button>
           )}
 
@@ -335,10 +354,10 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className={`rounded-xl p-1.5 transition-colors ${
+              className={`inline-flex items-center justify-center rounded-full transition-colors ${
                 isWide
-                  ? 'bg-white/15 text-white hover:bg-white/25 active:bg-white/30'
-                  : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+                  ? 'w-9 h-9 bg-white/15 text-white hover:bg-white/25 active:bg-white/30'
+                  : 'w-9 h-9 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
               title={lang === 'ta' ? 'வெளியேறு' : 'Sign out'}
               aria-label="Sign out"

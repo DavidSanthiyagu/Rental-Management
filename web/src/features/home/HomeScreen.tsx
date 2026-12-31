@@ -71,23 +71,23 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
   ];
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="grid grid-cols-2 gap-4">
+    <div className="p-3 space-y-2.5">
+      <div className="grid grid-cols-2 gap-2.5">
         {tiles.map((tile) => (
           <button
             key={tile.tab}
             type="button"
             onClick={() => onNavigate(tile.tab)}
-            className="relative flex flex-col items-center justify-center rounded-3xl bg-white border border-slate-100 p-5 min-h-[168px] text-slate-900 shadow-sm hover:shadow-md transition-all active:scale-[0.98]"
+            className="relative flex flex-col items-center justify-center rounded-2xl bg-white border border-slate-100 p-3.5 min-h-[128px] text-slate-900 shadow-sm hover:shadow-md transition-all active:scale-[0.98]"
           >
             {tile.badge && (
               <span
-                className={`${tile.badgeBg} absolute top-3 right-3 rounded-full px-2.5 py-0.5 text-xs font-bold text-white shadow-sm`}
+                className={`${tile.badgeBg} absolute top-2.5 right-2.5 rounded-full px-2 py-0.5 text-[11px] font-bold text-white shadow-sm`}
               >
                 {tile.badge}
               </span>
             )}
-            <div className={`${tile.iconBg} mb-3.5 rounded-2xl p-3.5 text-white shadow-sm`}>
+            <div className={`${tile.iconBg} mb-2.5 rounded-xl p-2.5 text-white shadow-sm`}>
               {tile.icon}
             </div>
             <span className="text-center text-base font-extrabold leading-snug text-slate-900">

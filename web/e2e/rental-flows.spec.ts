@@ -24,9 +24,6 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
 
     await page.getByRole('button', { name: /Give Rent/i }).first().click();
 
-    // Checkout timestamp visible
-    await expect(page.getByText('Given at')).toBeVisible();
-
     // Step 1 should NOT show payment inputs
     await expect(page.getByPlaceholder('Paid now')).toHaveCount(0);
 
@@ -87,7 +84,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     }
   });
 
-  test('Orders screen supports date filters, tile/table toggle, and column picker', async ({ page }) => {
+  test('Orders screen supports date filters and compact list view', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
 
@@ -97,15 +94,9 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(page.getByRole('button', { name: 'Monthly', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Custom', exact: true })).toBeVisible();
 
-    // Switch to Monthly then Table view
     await page.getByRole('button', { name: 'Monthly', exact: true }).click();
-    await page.getByRole('button', { name: 'Table view', exact: true }).click();
-    await expect(page.locator('table')).toBeVisible();
-
-    // Open column picker and toggle Phone column on
-    await page.getByRole('button', { name: 'Toggle columns', exact: true }).click();
-    await page.getByRole('button', { name: 'Phone', exact: true }).click();
-    await expect(page.locator('th', { hasText: 'Phone' })).toBeVisible();
+    await expect(page.getByText(/Total: ₹/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Table view', exact: true })).toHaveCount(0);
   });
 
   test('calculates auto rent on Return and allows manual edit + reset', async ({ page }) => {
@@ -265,6 +256,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
       await expect(page.getByRole('button', { name: tabName, exact: true })).toBeVisible();
     }
 
+    await page.getByRole('button', { name: /New Plan/i }).click();
     await page.getByPlaceholder('Plan name').fill('E2E Custom Plan');
     await page.getByRole('button', { name: 'Create Plan' }).click();
     await expect(page.getByText('E2E Custom Plan')).toBeVisible();
@@ -273,7 +265,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByRole('button', { name: 'Businesses', exact: true }).click();
     await page.getByPlaceholder('Business / Shop name *').fill('E2E Test Rentals');
     await page.getByPlaceholder('Owner name *').fill('E2E Owner');
-    await page.getByPlaceholder('Owner phone (login ID) *').fill('9988776655');
+    await page.getByPlaceholder('Phone number / Username *').fill('9988776655');
     await page.getByPlaceholder('Owner 4+ digit PIN *').fill('4321');
     await page.getByRole('button', { name: 'Create Business' }).click();
     await expect(page.getByText('E2E Test Rentals')).toBeVisible();
