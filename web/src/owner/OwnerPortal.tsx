@@ -2,13 +2,11 @@ import React, { useState } from 'react';
 import {
   Boxes,
   Building2,
-  ClipboardCheck,
   History,
   LayoutDashboard,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  Tags,
 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { useRentalStore } from '../core/rentalStore';
@@ -17,11 +15,11 @@ import { OwnerOverviewTab } from './OwnerOverviewTab';
 import { OwnerBranchesTab } from './OwnerBranchesTab';
 import { OwnerItemsTab } from './OwnerItemsTab';
 import { OwnerStockHistoryTab } from './OwnerStockHistoryTab';
+import type { ReportPeriod } from './OwnerReportsTab';
 import { OwnerPricingTab } from './OwnerPricingTab';
 import { OwnerStaffTab } from './OwnerStaffTab';
 import { OwnerCorrectionsTab } from './OwnerCorrectionsTab';
 import { OwnerSettingsTab } from './OwnerSettingsTab';
-import type { ReportPeriod } from './OwnerReportsTab';
 
 type OwnerTab = 'overview' | 'stock' | 'stock_history' | 'configuration' | 'settings';
 type ConfigSubTab = 'branches' | 'pricing' | 'staff' | 'corrections';
@@ -40,7 +38,7 @@ export const OwnerPortal: React.FC = () => {
     { id: 'stock', label: s.tabs.stock, icon: <Boxes className="w-4 h-4" /> },
     {
       id: 'stock_history',
-      label: lang === 'ta' ? 'கையிருப்பு வரலாறு' : 'Stock History',
+      label: lang === 'ta' ? 'விற்பனைகள்' : 'Orders',
       icon: <History className="w-4 h-4" />,
     },
     { id: 'configuration', label: s.tabs.configuration, icon: <Settings className="w-4 h-4" /> },
@@ -50,8 +48,9 @@ export const OwnerPortal: React.FC = () => {
   const configSubTabs: Array<{ id: ConfigSubTab; label: string; icon: React.ReactNode }> = [
     { id: 'branches', label: s.tabs.branches, icon: <Building2 className="w-3.5 h-3.5" /> },
     { id: 'staff', label: s.tabs.staff, icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-    { id: 'pricing', label: s.tabs.pricing, icon: <Tags className="w-3.5 h-3.5" /> },
-    { id: 'corrections', label: s.tabs.corrections, icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
+    // Hidden for now — re-enable when needed:
+    // { id: 'pricing', label: s.tabs.pricing, icon: <Tags className="w-3.5 h-3.5" /> },
+    // { id: 'corrections', label: s.tabs.corrections, icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -78,20 +77,20 @@ export const OwnerPortal: React.FC = () => {
         })}
       </div>
 
-      {/* Overview Sub-menu (Filter bar clearly separated from main menu) */}
+      {/* Overview Filter bar (Orders filters live directly inside table headers) */}
       {activeTab === 'overview' && (
-        <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-emerald-900">
+        <div className="no-scrollbar rounded-2xl bg-emerald-50/70 border border-emerald-200/80 px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto flex-nowrap">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-900 whitespace-nowrap">
               {lang === 'ta' ? 'வடிகட்டி' : 'Filters'}
             </span>
             <select
               value={selectedBranchId}
               onChange={(e) => setSelectedBranchId(e.target.value)}
               aria-label="Filter by branch"
-              className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-emerald-700 focus:outline-none"
+              className="rounded-lg border border-emerald-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-emerald-700 focus:outline-none max-w-[160px]"
             >
-              <option value="ALL">{lang === 'ta' ? 'அனைத்து கிளைகள்' : 'All Branches'}</option>
+              <option value="ALL">{lang === 'ta' ? 'கிளைகள்' : 'All Branches'}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -100,21 +99,17 @@ export const OwnerPortal: React.FC = () => {
             </select>
           </div>
 
-          <div className="inline-flex rounded-lg bg-white border border-emerald-200 p-0.5 text-xs font-bold shrink-0">
-            {(['daily', 'weekly', 'monthly'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPeriod(p)}
-                className={`px-3 py-1 rounded-md transition-colors ${
-                  period === p
-                    ? 'bg-emerald-700 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-emerald-50'
-                }`}
-              >
-                {s.reports[p]}
-              </button>
-            ))}
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            <select
+              value={period}
+              onChange={(e) => setPeriod(e.target.value as ReportPeriod)}
+              aria-label="Filter by period"
+              className="rounded-lg border border-emerald-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-emerald-700 focus:outline-none"
+            >
+              <option value="daily">{s.reports.daily}</option>
+              <option value="weekly">{s.reports.weekly}</option>
+              <option value="monthly">{s.reports.monthly}</option>
+            </select>
           </div>
         </div>
       )}

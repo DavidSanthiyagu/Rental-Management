@@ -134,11 +134,20 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
   test('Owner Portal supports Overview, Branches (persisted across reload), Staffs (with Phone + PIN), Dark theme, and Tamil toggle', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'EN' }).click();
+
+    // Create a rental first so Orders table has a real row to test Edit Order Details
+    await page.getByRole('button', { name: /Give Rent/i }).first().click();
+    await page.locator('button').filter({ has: page.locator('svg.lucide-plus') }).first().click();
+    await page.getByPlaceholder('Customer name').fill('E2E Order Edit');
+    await page.getByRole('button', { name: /Next: Summary/i }).click();
+    await page.getByRole('button', { name: /Submit & Save Rental/i }).click();
+    await expect(page.getByText('E2E Order Edit')).toBeVisible();
+
     await page.getByRole('button', { name: 'Owner', exact: true }).click();
 
-    // Stock History tab sits directly next to Inventory
+    // Orders (formerly Stock History) tab sits directly next to Inventory
     await expect(page.getByRole('button', { name: 'Inventory', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Stock History', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Orders', exact: true })).toBeVisible();
 
     // Create a branch under Configuration -> Branches
     await page.getByRole('button', { name: 'Configuration', exact: true }).click();
@@ -170,11 +179,35 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
 
-    // Open Overview (includes Reports & Insights) & switch period/views
+    // Configuration shows Branches & Staffs only (Pricing & Corrections hidden for now)
+    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Branches', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Staffs', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pricing', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Corrections', exact: true })).toHaveCount(0);
+
+    // Open Overview (KPIs & Insights; Staff/Item filters excluded from Overview)
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
-    await page.getByRole('button', { name: 'Daily', exact: true }).click();
-    await page.getByRole('button', { name: 'Insights', exact: true }).click();
+    await expect(page.getByLabel('Filter by branch')).toBeVisible();
+    await expect(page.getByLabel('Filter by period')).toBeVisible();
+    await expect(page.getByLabel('Filter by staff')).toHaveCount(0);
+    await expect(page.getByLabel('Filter by item')).toHaveCount(0);
+    await page.getByLabel('Filter by period').selectOption('daily');
     await expect(page.getByText('Payment Mix')).toBeVisible();
+
+    // Verify Orders tab has inline table-header dropdowns, column picker, and Edit Order page
+    await page.getByRole('button', { name: 'Orders', exact: true }).click();
+    await expect(page.locator('thead').getByLabel('Filter by period')).toBeVisible();
+    await expect(page.locator('thead').getByLabel('Filter by item')).toBeVisible();
+    await expect(page.locator('thead').getByLabel('Filter by action')).toBeVisible();
+    await expect(page.locator('thead').getByLabel('Filter by staff')).toBeVisible();
+    await expect(page.locator('thead').getByLabel('Filter by branch')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Toggle columns', exact: true })).toBeVisible();
+
+    // Click Edit on first rental row -> opens full Order Details & Edit page
+    await page.getByRole('button', { name: /Edit order for/i }).first().click();
+    await expect(page.getByText('Edit Order Details')).toBeVisible();
+    await page.getByRole('button', { name: /Back to Orders/i }).click();
 
     // Switch Owner Portal to Tamil
     await page.getByRole('button', { name: 'தமிழ்' }).click();
