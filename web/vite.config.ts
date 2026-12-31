@@ -3,7 +3,22 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const cfBranch = process.env.CF_PAGES_BRANCH;
+const apiUrlForPagesBuild =
+  cfBranch && cfBranch.toLowerCase() !== 'master'
+    ? 'https://vadakai-api-staging.davidsanthiyagu.workers.dev'
+    : cfBranch
+    ? 'https://vadakai-api.davidsanthiyagu.workers.dev'
+    : undefined;
+
 export default defineConfig({
+  ...(apiUrlForPagesBuild
+    ? {
+        define: {
+          'import.meta.env.VITE_API_BASE_URL': JSON.stringify(apiUrlForPagesBuild),
+        },
+      }
+    : {}),
   plugins: [
     react(),
     tailwindcss(),

@@ -1,0 +1,23 @@
+name = "vadakai-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Production environment (default)
+#   npm run deploy:prod
+#   npx wrangler secret put DATABASE_URL
+#   npx wrangler secret put JWT_SECRET
+[vars]
+ENVIRONMENT = "production"
+CORS_ORIGIN = "https://vadakai-app.pages.dev,http://localhost:5173"
+
+# Staging environment (isolated Neon `staging` DB branch + Pages `Test` previews)
+#   npm run deploy:staging
+#   npx wrangler secret put DATABASE_URL --env staging
+#   npx wrangler secret put JWT_SECRET --env staging
+[env.staging]
+name = "vadakai-api-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+CORS_ORIGIN = "https://test.vadakai-app.pages.dev,https://*.vadakai-app.pages.dev,http://localhost:5173"
