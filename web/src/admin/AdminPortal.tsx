@@ -60,6 +60,12 @@ export const AdminPortal: React.FC = () => {
   const [planGraceDays, setPlanGraceDays] = useState('7');
   const [planTrialDays, setPlanTrialDays] = useState('30');
   const [planOfflineHours, setPlanOfflineHours] = useState('72');
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [showPlanForm, setShowPlanForm] = useState(false);
+  const [planMaxBranches, setPlanMaxBranches] = useState('5');
+  const [planMaxStaff, setPlanMaxStaff] = useState('15');
+  const [planMaxDevices, setPlanMaxDevices] = useState('10');
+  const [planMaxProducts, setPlanMaxProducts] = useState('1000');
 
   // Business search / extend trial / onboard / edit / reset
   const [bizSearch, setBizSearch] = useState('');
@@ -116,22 +122,38 @@ export const AdminPortal: React.FC = () => {
     paymentQr: b.entitlements_override_json?.__paymentQr ?? null,
   });
 
-  useEffect(() => {
-    if (!canSyncCloud || !apiBaseUrl || !apiToken) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const remote = await listAdminBusinesses(apiBaseUrl, apiToken);
-        if (!cancelled && remote.length > 0) {
-          setBusinesses(remote.map(mapApiBiz));
-        }
-      } catch {
-        // Offline or non-admin token — keep demo businesses visible.
+  const loadBusinesses = async () => {
+    if (!canSyncCloud || !apiBaseUrl || !apiToken) {
+      setBizNotice({
+        kind: 'warn',
+        text: 'Showing demo data (no cloud admin session token). Sign out and sign in with your real Platform Admin account to load live businesses from Neon DB.',
+      });
+      return;
+    }
+    try {
+      const remote = await listAdminBusinesses(apiBaseUrl, apiToken);
+      if (remote.length > 0) {
+        setBusinesses(remote.map(mapApiBiz));
+        setBizNotice(null);
+      } else {
+        setBusinesses([]);
+        setBizNotice({ kind: 'warn', text: 'No businesses found in Neon DB yet.' });
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'UNKNOWN_ERROR';
+      setBizNotice({
+        kind: 'err',
+        text:
+          msg === 'API_ERROR_401'
+            ? 'Session expired (401). Please sign out and sign in again as Platform Admin.'
+            : `Could not load live businesses from backend (${msg}). Showing cached demo list.`,
+      });
+    }
+  };
+
+  useEffect(() => {
+    void loadBusinesses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSyncCloud, apiBaseUrl, apiToken]);
 
   const handleOnboardBusiness = async (e: React.FormEvent) => {
@@ -238,9 +260,73 @@ export const AdminPortal: React.FC = () => {
     ]);
   };
 
+  const resetPlanForm = () => {
+    setEditingPlanId(null);
+    setShowPlanForm(false);
+    setPlanName('');
+    setPlanCycle('monthly');
+    setPlanPrice('499');
+    setPlanTrialDays('30');
+    setPlanGraceDays('7');
+    setPlanOfflineHours('72');
+    setPlanMaxBranches('5');
+    setPlanMaxStaff('15');
+    setPlanMaxDevices('10');
+    setPlanMaxProducts('1000');
+  };
+
+  const startEditPlan = (p: AdminPlan) => {
+    setEditingPlanId(p.id);
+    setShowPlanForm(true);
+    setPlanName(p.name);
+    setPlanCycle(p.billingCycle);
+    setPlanPrice(String(p.price));
+    setPlanTrialDays(String(p.defaultTrialDays));
+    setPlanGraceDays(String(p.defaultGracePeriodDays));
+    setPlanOfflineHours(String(p.defaultOfflineAllowanceHours));
+    setPlanMaxBranches(String(p.maxBranches));
+    setPlanMaxStaff(String(p.maxStaff));
+    setPlanMaxDevices(String(p.maxDevices));
+    setPlanMaxProducts(String(p.maxProducts));
+  };
+
   const handleCreatePlan = (e: React.FormEvent) => {
     e.preventDefault();
     if (!planName.trim()) return;
+
+    if (editingPlanId) {
+      const existing = plans.find((p) => p.id === editingPlanId);
+      const updated: AdminPlan = {
+        ...(existing as AdminPlan),
+        id: editingPlanId,
+        name: planName.trim(),
+        billingCycle: planCycle,
+        price: Number(planPrice) || 0,
+        currency: existing?.currency ?? 'INR',
+        taxTreatment: existing?.taxTreatment ?? 'exclusive',
+        defaultTrialDays: Number(planTrialDays) || 0,
+        defaultGracePeriodDays: Number(planGraceDays) || 0,
+        defaultOfflineAllowanceHours: Number(planOfflineHours) || 72,
+        offlineAllowanceExceededAction: existing?.offlineAllowanceExceededAction ?? 'warn_only',
+        maxBranches: Math.max(1, Number(planMaxBranches) || 1),
+        maxStaff: Math.max(1, Number(planMaxStaff) || 1),
+        maxDevices: Math.max(1, Number(planMaxDevices) || 1),
+        maxProducts: Math.max(1, Number(planMaxProducts) || 1),
+        isArchived: existing?.isArchived ?? false,
+      };
+      setPlans((prev) => prev.map((p) => (p.id === editingPlanId ? updated : p)));
+      logAudit({
+        entityType: 'subscription_plan',
+        entityId: updated.id,
+        action: 'update_plan',
+        oldValue: existing ? `${existing.name} (₹${existing.price}/${existing.billingCycle})` : '—',
+        newValue: `${updated.name} (₹${updated.price}/${updated.billingCycle}, grace ${updated.defaultGracePeriodDays}d)`,
+        reason: 'Updated configurable plan',
+      });
+      resetPlanForm();
+      return;
+    }
+
     const newPlan: AdminPlan = {
       id: `plan_${Date.now()}`,
       name: planName.trim(),
@@ -252,10 +338,10 @@ export const AdminPortal: React.FC = () => {
       defaultGracePeriodDays: Number(planGraceDays) || 0,
       defaultOfflineAllowanceHours: Number(planOfflineHours) || 72,
       offlineAllowanceExceededAction: 'warn_only',
-      maxBranches: 5,
-      maxStaff: 15,
-      maxDevices: 10,
-      maxProducts: 1000,
+      maxBranches: Math.max(1, Number(planMaxBranches) || 5),
+      maxStaff: Math.max(1, Number(planMaxStaff) || 15),
+      maxDevices: Math.max(1, Number(planMaxDevices) || 10),
+      maxProducts: Math.max(1, Number(planMaxProducts) || 1000),
       isArchived: false,
     };
     setPlans((prev) => [newPlan, ...prev]);
@@ -267,7 +353,7 @@ export const AdminPortal: React.FC = () => {
       newValue: `${newPlan.name} (₹${newPlan.price}/${newPlan.billingCycle}, grace ${newPlan.defaultGracePeriodDays}d)`,
       reason: 'Created configurable plan',
     });
-    setPlanName('');
+    resetPlanForm();
   };
 
   const startEditBusiness = (biz: AdminBusiness) => {
@@ -533,73 +619,172 @@ export const AdminPortal: React.FC = () => {
       {/* 1. PLANS */}
       {activeTab === 'plans' && (
         <div className="space-y-4">
+          {!showPlanForm && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  resetPlanForm();
+                  setShowPlanForm(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 shadow-sm"
+              >
+                <Plus className="w-4 h-4" />
+                <span>New Plan</span>
+              </button>
+            </div>
+          )}
+
+          {showPlanForm && (
           <form
             onSubmit={handleCreatePlan}
             className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
           >
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-              <Plus className="w-4 h-4 text-indigo-700" />
-              Create Configurable Plan (SUB-01 – SUB-03)
+              {editingPlanId ? (
+                <Pencil className="w-4 h-4 text-indigo-700" />
+              ) : (
+                <Plus className="w-4 h-4 text-indigo-700" />
+              )}
+              {editingPlanId
+                ? 'Edit Configurable Plan'
+                : 'Create Configurable Plan (SUB-01 – SUB-03)'}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                value={planName}
-                onChange={(e) => setPlanName(e.target.value)}
-                placeholder="Plan name"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <select
-                value={planCycle}
-                onChange={(e) => setPlanCycle(e.target.value as AdminPlan['billingCycle'])}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="monthly">monthly</option>
-                <option value="yearly">yearly</option>
-                <option value="trial">trial</option>
-                <option value="free">free</option>
-                <option value="custom">custom</option>
-              </select>
-              <input
-                type="number"
-                min="0"
-                value={planPrice}
-                onChange={(e) => setPlanPrice(e.target.value)}
-                placeholder="Price (₹)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min="0"
-                value={planTrialDays}
-                onChange={(e) => setPlanTrialDays(e.target.value)}
-                placeholder="Trial days"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min="0"
-                value={planGraceDays}
-                onChange={(e) => setPlanGraceDays(e.target.value)}
-                placeholder="Grace days"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                min="0"
-                value={planOfflineHours}
-                onChange={(e) => setPlanOfflineHours(e.target.value)}
-                placeholder="Offline hrs"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Plan Name *</span>
+                <input
+                  type="text"
+                  value={planName}
+                  onChange={(e) => setPlanName(e.target.value)}
+                  placeholder="Plan name"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Billing Cycle</span>
+                <select
+                  value={planCycle}
+                  onChange={(e) => setPlanCycle(e.target.value as AdminPlan['billingCycle'])}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="monthly">monthly</option>
+                  <option value="yearly">yearly</option>
+                  <option value="trial">trial</option>
+                  <option value="free">free</option>
+                  <option value="custom">custom</option>
+                </select>
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Price (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={planPrice}
+                  onChange={(e) => setPlanPrice(e.target.value)}
+                  placeholder="Price (₹)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Trial Days</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={planTrialDays}
+                  onChange={(e) => setPlanTrialDays(e.target.value)}
+                  placeholder="Trial days"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Grace Period (Days)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={planGraceDays}
+                  onChange={(e) => setPlanGraceDays(e.target.value)}
+                  placeholder="Grace days"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Offline Allowance (Hrs)</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={planOfflineHours}
+                  onChange={(e) => setPlanOfflineHours(e.target.value)}
+                  placeholder="Offline hrs"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Max Branches</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={planMaxBranches}
+                  onChange={(e) => setPlanMaxBranches(e.target.value)}
+                  placeholder="Max branches"
+                  aria-label="Max branches"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Max Staff</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={planMaxStaff}
+                  onChange={(e) => setPlanMaxStaff(e.target.value)}
+                  placeholder="Max staff"
+                  aria-label="Max staff"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Max Devices</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={planMaxDevices}
+                  onChange={(e) => setPlanMaxDevices(e.target.value)}
+                  placeholder="Max devices"
+                  aria-label="Max devices"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+              <label className="text-xs text-slate-600 space-y-1">
+                <span className="font-semibold">Max Products</span>
+                <input
+                  type="number"
+                  min="1"
+                  value={planMaxProducts}
+                  onChange={(e) => setPlanMaxProducts(e.target.value)}
+                  placeholder="Max products"
+                  aria-label="Max products"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
             </div>
-            <button
-              type="submit"
-              className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800"
-            >
-              Create Plan
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800"
+              >
+                {editingPlanId ? 'Save Plan Changes' : 'Create Plan'}
+              </button>
+              <button
+                type="button"
+                onClick={resetPlanForm}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+            </div>
           </form>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {plans.map((p) => (
@@ -616,20 +801,31 @@ export const AdminPortal: React.FC = () => {
                       {p.billingCycle} · ₹{p.price} {p.currency} ({p.taxTreatment})
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPlans((prev) =>
-                        prev.map((x) =>
-                          x.id === p.id ? { ...x, isArchived: !x.isArchived } : x
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => startEditPlan(p)}
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                      title="Edit plan"
+                      aria-label={`Edit ${p.name}`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPlans((prev) =>
+                          prev.map((x) =>
+                            x.id === p.id ? { ...x, isArchived: !x.isArchived } : x
+                          )
                         )
-                      )
-                    }
-                    className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-                    title="Archive / Restore plan"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                  </button>
+                      }
+                      className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                      title="Archive / Restore plan"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <div className="text-[11px] text-slate-600">
                   Trial: <strong>{p.defaultTrialDays}d</strong> · Grace:{' '}
@@ -1186,10 +1382,11 @@ export const AdminPortal: React.FC = () => {
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <input
-                type="tel"
+                type="text"
+                autoComplete="off"
                 value={newOwnerPhone}
                 onChange={(e) => setNewOwnerPhone(e.target.value)}
-                placeholder="Owner phone (login ID) *"
+                placeholder="Phone number / Username *"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <input

@@ -357,56 +357,68 @@ export const OwnerStaffTab: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input
-            type="text"
-            value={name}
-            {...makeTamilInputHandlers(lang === 'ta', name, setName)}
-            placeholder={s.staffNamePlaceholder}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder={s.phonePlaceholder}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="password"
-            inputMode="numeric"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder={editingUserId ? s.pinEditPlaceholder : s.pinPlaceholder}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
-          <select
-            value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value as UserPermission['role'])}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-          >
-            <option value="staff">staff</option>
-            <option value="owner">owner</option>
-          </select>
-          <input
-            type="number"
-            min="0"
-            value={maxAmt}
-            onChange={(e) => setMaxAmt(e.target.value)}
-            placeholder={s.maxCorrectionPlaceholder}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="text-xs text-slate-600 space-y-1">
+            <span className="font-semibold">{s.staffNamePlaceholder} *</span>
+            <input
+              type="text"
+              value={name}
+              {...makeTamilInputHandlers(lang === 'ta', name, setName)}
+              placeholder={s.staffNamePlaceholder}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </label>
+          <label className="text-xs text-slate-600 space-y-1">
+            <span className="font-semibold">
+              {lang === 'ta' ? 'போன் எண் / பயனர்பெயர் *' : 'Phone / Username *'}
+            </span>
+            <input
+              type="text"
+              autoComplete="off"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder={s.phonePlaceholder}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </label>
+          <label className="text-xs text-slate-600 space-y-1">
+            <span className="font-semibold">
+              {lang === 'ta' ? 'PIN (4+ இலக்கங்கள்)' : 'PIN (4+ digits)'}
+            </span>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder={editingUserId ? s.pinEditPlaceholder : s.pinPlaceholder}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </label>
+          <label className="text-xs text-slate-600 space-y-1">
+            <span className="font-semibold">{s.branch}</span>
+            <select
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-slate-600 space-y-1">
+            <span className="font-semibold">{s.role}</span>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserPermission['role'])}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            >
+              <option value="staff">staff</option>
+              <option value="owner">owner</option>
+            </select>
+          </label>
         </div>
         <button
           type="submit"

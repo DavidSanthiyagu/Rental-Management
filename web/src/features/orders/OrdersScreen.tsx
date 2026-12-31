@@ -1,15 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDownLeft,
   Cloud,
   CloudOff,
-  Columns3,
-  LayoutGrid,
-  Table2,
 } from 'lucide-react';
 import { useAuth } from '../../core/authContext';
 import { useLanguage } from '../../core/i18n';
 import { DEMO_BRANCH_ID, useRentalStore } from '../../core/rentalStore';
+import { calculateReturnAmount } from '../../core/returnCalculator';
 
 type OrderPeriod = 'today' | 'weekly' | 'monthly' | 'custom';
 type ColumnKey = 'customer' | 'phone' | 'item' | 'date' | 'status' | 'amount' | 'paid' | 'action';
@@ -44,8 +41,8 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
   const { rentals, products } = useRentalStore();
   const activeBranchId = user?.branchId ?? DEMO_BRANCH_ID;
   const [period, setPeriod] = useState<OrderPeriod>('today');
-  const [viewMode, setViewMode] = useState<'tile' | 'table'>('tile');
-  const [showColPicker, setShowColPicker] = useState(false);
+  const [viewMode] = useState<'tile' | 'table'>('tile');
+  const [showColPicker] = useState(false);
   const [visibleCols, setVisibleCols] = useState<ColumnKey[]>(() => loadSavedColumns());
   const [fromDate, setFromDate] = useState<string>(todayInputValue());
   const [toDate, setToDate] = useState<string>(todayInputValue());
@@ -111,13 +108,36 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
       .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt));
   }, [rentals, activeBranchId, period, fromDate, toDate]);
 
+  const getLiveOrderTotal = (r: (typeof rentals)[number]): { total: number; elapsedLabel?: string } => {
+    const isClosed = r.status === 'returned' || r.status === 'cancelled';
+    if (isClosed) {
+      return {
+        total: r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee,
+      };
+    }
+    const calc = calculateReturnAmount({
+      startAtIso: r.startAt,
+      returnNow: new Date(),
+      items: r.items,
+      returnQtyByItemId: {},
+      overdueFee: r.totalOverdueFee,
+      damageFee: r.totalDamageFee,
+      alreadyPaid: r.totalPaid,
+    });
+    const hasHourly = r.items.some((i) => i.snapshot.mode === 'hourly');
+    const elapsedLabel = hasHourly
+      ? `${calc.elapsedHours}${lang === 'ta' ? 'ம' : 'h'}`
+      : `${calc.elapsedDays}${lang === 'ta' ? 'நா' : 'd'}`;
+    return {
+      total: Math.max(r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee, calc.autoRent + r.totalOverdueFee + r.totalDamageFee),
+      elapsedLabel,
+    };
+  };
+
   const totalAmount = useMemo(
-    () =>
-      filtered.reduce(
-        (sum, r) => sum + r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee,
-        0
-      ),
-    [filtered]
+    () => filtered.reduce((sum, r) => sum + getLiveOrderTotal(r).total, 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filtered, lang]
   );
 
   const periodLabels: Record<OrderPeriod, string> =
@@ -167,59 +187,14 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
         </div>
       )}
 
-      {/* Summary strip + Column picker + Tile/Table switcher */}
+      {/* Summary strip */}
       <div className="rounded-2xl bg-indigo-50 border border-indigo-200 px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-indigo-900">
-        <div className="flex items-center gap-3 min-w-0">
-          <span>
-            {t.orders}: {filtered.length}
-          </span>
-          <span>
-            {lang === 'ta' ? 'மொத்தம்' : 'Total'}: ₹{totalAmount.toFixed(0)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {viewMode === 'table' && (
-            <button
-              type="button"
-              onClick={() => setShowColPicker((prev) => !prev)}
-              title={lang === 'ta' ? 'நெடுவரிசைகள்' : 'Columns'}
-              aria-label="Toggle columns"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${
-                showColPicker
-                  ? 'bg-indigo-700 border-indigo-700 text-white'
-                  : 'bg-white border-indigo-200 text-indigo-800'
-              }`}
-            >
-              <Columns3 className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          <div className="inline-flex rounded-lg bg-white border border-indigo-200 p-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('tile')}
-              title={lang === 'ta' ? 'அட்டை காட்சி' : 'Tile view'}
-              aria-label="Tile view"
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold ${
-                viewMode === 'tile' ? 'bg-indigo-700 text-white' : 'text-slate-600'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              title={lang === 'ta' ? 'அட்டவணை காட்சி' : 'Table view'}
-              aria-label="Table view"
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold ${
-                viewMode === 'table' ? 'bg-indigo-700 text-white' : 'text-slate-600'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <span>
+          {t.orders}: {filtered.length}
+        </span>
+        <span>
+          {lang === 'ta' ? 'மொத்தம்' : 'Total'}: ₹{totalAmount.toFixed(0)}
+        </span>
       </div>
 
       {/* Column visibility picker */}
@@ -369,82 +344,85 @@ export const OrdersScreen: React.FC<Props> = ({ onSelectReturn }) => {
           </table>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden divide-y divide-slate-200">
           {filtered.map((r) => {
             const isOverdue =
               r.status !== 'returned' &&
               r.status !== 'cancelled' &&
               Date.parse(r.expectedReturnAt) < Date.now();
-            const canReturn = r.status !== 'returned' && r.status !== 'cancelled';
-            const orderTotal =
-              r.totalExpectedAmount + r.totalOverdueFee + r.totalDamageFee;
+            const { total: orderTotal, elapsedLabel } = getLiveOrderTotal(r);
+            const itemsSummary = r.items
+              .map((item) => {
+                const meta = products.find((p) => p.id === item.productId);
+                const name =
+                  lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
+                return `${name} ×${item.qtyRented}`;
+              })
+              .join(', ');
 
             return (
               <div
                 key={r.id}
-                className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm space-y-2"
+                className={`px-3 py-2 flex items-center gap-2.5 ${
+                  isOverdue ? 'bg-red-50/40' : ''
+                }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">{r.customerName}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {new Date(r.startAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN')}
-                      {r.customerPhone ? ` · ${r.customerPhone}` : ''}
-                    </div>
-                  </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      isOverdue
-                        ? 'bg-red-100 text-red-700'
-                        : r.status === 'returned'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : r.status === 'partial_return'
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {isOverdue ? t.overdueBadge : r.status}
-                  </span>
+                <div className="shrink-0">
+                  {r.syncStatus === 'synced' ? (
+                    <Cloud className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <CloudOff className="w-3.5 h-3.5 text-amber-600" />
+                  )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {r.items.map((item) => {
-                    const meta = products.find((p) => p.id === item.productId);
-                    const name =
-                      lang === 'ta' ? item.productNameTa : (meta?.nameEn ?? item.productNameTa);
-                    return (
-                      <span
-                        key={item.id}
-                        className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700"
-                      >
-                        {name} × {item.qtyRented}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-bold text-xs text-slate-900 truncate">
+                      {r.customerName}
+                    </span>
+                    {r.customerPhone && (
+                      <span className="text-[10px] text-slate-400 truncate">
+                        {r.customerPhone}
                       </span>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <div className="flex items-center gap-2 text-slate-600">
-                    {r.syncStatus === 'synced' ? (
-                      <Cloud className="w-3.5 h-3.5 text-emerald-600" />
-                    ) : (
-                      <CloudOff className="w-3.5 h-3.5 text-amber-600" />
                     )}
-                    <span className="font-bold text-slate-900">₹{orderTotal.toFixed(0)}</span>
-                    <span className="text-slate-500">
-                      ({lang === 'ta' ? 'பெற்றது' : 'Paid'} ₹{r.totalPaid.toFixed(0)})
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none ${
+                        isOverdue
+                          ? 'bg-red-100 text-red-700'
+                          : r.status === 'returned'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : r.status === 'partial_return'
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {isOverdue ? t.overdueBadge : r.status}
                     </span>
                   </div>
+                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {itemsSummary || '—'} ·{' '}
+                    {new Date(r.startAt).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </div>
+                </div>
 
-                  {canReturn && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectReturn(r.id)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white active:bg-blue-800"
-                    >
-                      <ArrowDownLeft className="w-3.5 h-3.5" />
-                      <span>{t.returnItem}</span>
-                    </button>
+                <div className="shrink-0 text-right">
+                  <div className="text-xs font-extrabold text-slate-900">
+                    ₹{orderTotal.toFixed(0)}
+                    {elapsedLabel && (
+                      <span className="ml-1 text-[10px] font-semibold text-amber-700">
+                        ({elapsedLabel})
+                      </span>
+                    )}
+                  </div>
+                  {r.totalPaid > 0 && (
+                    <div className="text-[10px] font-semibold text-emerald-700">
+                      {lang === 'ta' ? 'பெற்றது' : 'Paid'} ₹{r.totalPaid.toFixed(0)}
+                    </div>
                   )}
                 </div>
               </div>

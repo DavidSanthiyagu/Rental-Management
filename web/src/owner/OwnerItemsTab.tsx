@@ -195,15 +195,6 @@ export const OwnerItemsTab: React.FC = () => {
             <PackagePlus className="w-4 h-4 text-emerald-700" />
             {editingId ? s.editItem : s.addNewItem}
           </h3>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-            >
-              {s.cancelEdit}
-            </button>
-          )}
         </div>
 
         {!editingId && (
@@ -488,12 +479,23 @@ export const OwnerItemsTab: React.FC = () => {
         {error && <div className="text-xs font-semibold text-red-600">{error}</div>}
         {notice && <div className="text-xs font-semibold text-emerald-700">{notice}</div>}
 
-        <button
-          type="submit"
-          className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
-        >
-          {editingId ? s.saveChanges : s.addBtn}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+          >
+            {editingId ? s.saveChanges : s.addBtn}
+          </button>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+            >
+              {s.cancelEdit}
+            </button>
+          )}
+        </div>
       </form>
 
       {/* Catalog List */}
