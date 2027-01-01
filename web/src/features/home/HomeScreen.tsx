@@ -4,8 +4,10 @@ import {
   ArrowUpRight,
   ClipboardList,
   Clock,
+  Store,
   Wallet,
 } from 'lucide-react';
+import { useAuth } from '../../core/authContext';
 import { useLanguage } from '../../core/i18n';
 import { useRentalStore } from '../../core/rentalStore';
 import type { StaffTab } from '../../core/types';
@@ -15,6 +17,7 @@ interface Props {
 }
 
 export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
+  const { user } = useAuth();
   const { t, lang } = useLanguage();
   const { pendingRentals, rentals, todayNetMoney, entitlementDecision } = useRentalStore();
   const overdueCount = pendingRentals.filter(
@@ -72,6 +75,45 @@ export const HomeScreen: React.FC<Props> = ({ onNavigate }) => {
 
   return (
     <div className="p-3 space-y-2.5">
+      {/* Elevated Shop Name Showcase Card */}
+      <div className="rounded-2xl border border-emerald-200/80 bg-white shadow-md p-3.5 space-y-2.5">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-emerald-600 to-indigo-600 text-white flex items-center justify-center shadow-md">
+            <Store className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+              {lang === 'ta' ? 'மகிழ் - வாடகை' : 'Makizh - Vadakai'}
+            </div>
+            <h2 className="text-base font-extrabold text-slate-900 leading-tight break-words">
+              {user?.businessName || (lang === 'ta' ? 'உங்கள் கடை' : 'Your Rental Shop')}
+            </h2>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 text-center">
+          <div>
+            <div className="text-sm font-extrabold text-amber-600">{pendingRentals.length}</div>
+            <div className="text-[10px] font-medium text-slate-500">
+              {lang === 'ta' ? 'பாக்கி' : 'Pending'}
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-extrabold text-slate-900">{rentals.length}</div>
+            <div className="text-[10px] font-medium text-slate-500">
+              {lang === 'ta' ? 'ஆர்டர்கள்' : 'Orders'}
+            </div>
+          </div>
+          <div>
+            <div className="text-sm font-extrabold text-emerald-700">
+              ₹{todayNetMoney.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            </div>
+            <div className="text-[10px] font-medium text-slate-500">
+              {lang === 'ta' ? 'இன்று' : 'Today'}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-2.5">
         {tiles.map((tile) => (
           <button

@@ -45,10 +45,14 @@ import {
   type AdminPromotion,
 } from './adminData';
 
-type AdminTab = 'plans' | 'businesses' | 'promotions' | 'payments' | 'reports' | 'audit';
+export type AdminTab = 'home' | 'plans' | 'businesses' | 'promotions' | 'payments' | 'reports' | 'audit';
 
-export const AdminPortal: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('plans');
+interface AdminPortalProps {
+  activeTab: AdminTab;
+  onChangeTab: (tab: AdminTab) => void;
+}
+
+export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab }) => {
   const [plans, setPlans] = useState<AdminPlan[]>(INITIAL_PLANS);
   const [businesses, setBusinesses] = useState<AdminBusiness[]>(INITIAL_BUSINESSES);
   const [promotions, setPromotions] = useState<AdminPromotion[]>(INITIAL_PROMOTIONS);
@@ -589,37 +593,92 @@ export const AdminPortal: React.FC = () => {
   const totalBilled = payments.reduce((s, p) => s + p.amountBilled + p.taxAmount, 0);
   const totalCollected = payments.reduce((s, p) => s + p.amountPaid - p.amountRefunded, 0);
 
-  const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
-    { id: 'plans', label: 'Plans', icon: <Layers className="w-4 h-4" /> },
-    { id: 'businesses', label: 'Businesses', icon: <Building2 className="w-4 h-4" /> },
-    { id: 'promotions', label: 'Promotions', icon: <Percent className="w-4 h-4" /> },
-    { id: 'payments', label: 'Payments', icon: <CreditCard className="w-4 h-4" /> },
-    { id: 'reports', label: 'Reports', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'audit', label: 'Audit', icon: <History className="w-4 h-4" /> },
+  const homeTiles: Array<{
+    tab: AdminTab;
+    label: string;
+    iconBg: string;
+    badgeBg: string;
+    icon: React.ReactNode;
+    badge?: string;
+  }> = [
+    {
+      tab: 'plans',
+      label: 'Plans',
+      iconBg: 'bg-indigo-600',
+      badgeBg: 'bg-indigo-500',
+      icon: <Layers className="w-7 h-7" />,
+      badge: `${plans.length}`,
+    },
+    {
+      tab: 'businesses',
+      label: 'Businesses',
+      iconBg: 'bg-emerald-700',
+      badgeBg: 'bg-emerald-600',
+      icon: <Building2 className="w-7 h-7" />,
+      badge: `${businesses.length}`,
+    },
+    {
+      tab: 'promotions',
+      label: 'Promotions',
+      iconBg: 'bg-amber-600',
+      badgeBg: 'bg-amber-500',
+      icon: <Percent className="w-7 h-7" />,
+      badge: `${promotions.length}`,
+    },
+    {
+      tab: 'payments',
+      label: 'Payments',
+      iconBg: 'bg-blue-600',
+      badgeBg: 'bg-blue-500',
+      icon: <CreditCard className="w-7 h-7" />,
+      badge: `${payments.length}`,
+    },
+    {
+      tab: 'reports',
+      label: 'Reports',
+      iconBg: 'bg-teal-700',
+      badgeBg: 'bg-teal-600',
+      icon: <BarChart3 className="w-7 h-7" />,
+    },
+    {
+      tab: 'audit',
+      label: 'Audit',
+      iconBg: 'bg-slate-600',
+      badgeBg: 'bg-slate-500',
+      icon: <History className="w-7 h-7" />,
+      badge: `${auditLogs.length}`,
+    },
   ];
 
   return (
-    <div className="space-y-4 p-3 sm:p-4 pb-10">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto snap-x snap-mandatory pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
+    <div className="space-y-3 p-3 pb-8">
+      {/* Admin Home: Box Grid matching Staff & Owner modules */}
+      {activeTab === 'home' && (
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          {homeTiles.map((tile) => (
             <button
-              key={tab.id}
+              key={tile.tab}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`snap-start inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 min-h-[40px] text-xs font-bold transition-transform active:scale-95 ${
-                active
-                  ? 'bg-indigo-700 text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-              }`}
+              onClick={() => onChangeTab(tile.tab)}
+              className="relative flex flex-col items-center justify-center rounded-2xl bg-white border border-slate-100 p-3.5 min-h-[124px] text-slate-900 shadow-sm hover:shadow-md transition-all active:scale-[0.98]"
             >
-              {tab.icon}
-              <span>{tab.label}</span>
+              {tile.badge && (
+                <span
+                  className={`${tile.badgeBg} absolute top-2.5 right-2.5 rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-sm`}
+                >
+                  {tile.badge}
+                </span>
+              )}
+              <div className={`${tile.iconBg} mb-2.5 rounded-xl p-2.5 text-white shadow-sm`}>
+                {tile.icon}
+              </div>
+              <span className="text-center text-sm font-extrabold leading-snug text-slate-900">
+                {tile.label}
+              </span>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* 1. PLANS */}
       {activeTab === 'plans' && (
@@ -791,7 +850,7 @@ export const AdminPortal: React.FC = () => {
           </form>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-2.5">
             {plans.map((p) => (
               <div
                 key={p.id}
@@ -1164,8 +1223,7 @@ export const AdminPortal: React.FC = () => {
                 0
               );
               const branchName = (id: string) =>
-                ownerPreview.branches.find((b) => b.id === id)?.name ??
-                (id === 'br_main_001' ? 'Main Branch' : id);
+                ownerPreview.branches.find((b) => b.id === id)?.name ?? 'Main Branch';
 
               return (
                 <div className="rounded-2xl border-2 border-amber-300 bg-white p-4 space-y-4 shadow-sm">
@@ -1552,92 +1610,78 @@ export const AdminPortal: React.FC = () => {
             </button>
           </form>
 
-          <div className="rounded-2xl bg-white border border-slate-200 p-3 flex flex-col sm:flex-row gap-2">
+          <div className="rounded-2xl bg-white border border-slate-200 p-2.5 grid grid-cols-2 gap-1.5">
             <input
               type="text"
               value={bizSearch}
               onChange={(e) => setBizSearch(e.target.value)}
-              placeholder="Search business name or ID..."
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Search business..."
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
             <input
               type="text"
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
-              placeholder="Reason for trial / override audit"
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="Audit reason (optional)"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </div>
-          <p className="text-[11px] text-slate-500 px-1">
-            Operational metadata only (Sec 4). Customer &amp; transaction details remain hidden from platform admins.
-          </p>
 
+          <div className="space-y-2">
           {filteredBusinesses.map((biz) => {
             const plan = plans.find((p) => p.id === biz.planId);
             return (
               <div
                 key={biz.id}
-                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2"
+                className="rounded-2xl bg-white border border-slate-200 p-2.5 shadow-sm space-y-1.5"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">
-                      {biz.name}{' '}
-                      <span className="text-xs text-slate-400 font-normal">({biz.id})</span>
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Plan: <strong>{plan?.name ?? biz.planId}</strong> · Valid until:{' '}
-                      <strong>{biz.validUntil.slice(0, 10)}</strong> · App: {biz.appVersion}
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-800 uppercase">
-                    {biz.isComplimentary ? 'Complimentary' : biz.subscriptionStatus}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-xs text-slate-900 truncate">{biz.name}</div>
+                  <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[9px] font-bold text-indigo-800 uppercase">
+                    {biz.isComplimentary ? 'COMP' : biz.subscriptionStatus}
                   </span>
                 </div>
 
-                <div className="text-xs text-slate-600 flex flex-wrap gap-3">
-                  <span>{biz.branchCount} branches</span>
-                  <span>{biz.deviceCount} devices</span>
-                  <span>{biz.activeUsers} users</span>
-                  <span>Last sync: {new Date(biz.lastSyncAt).toLocaleString()}</span>
-                  <span className={biz.syncFailures > 0 ? 'text-red-600 font-bold' : ''}>
-                    Sync failures: {biz.syncFailures}
-                  </span>
+                <div className="text-[10px] text-slate-500 truncate">
+                  {plan?.name ?? biz.planId} · Until {biz.validUntil.slice(0, 10)} · {biz.branchCount} br · {biz.activeUsers} users
                 </div>
 
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex items-center gap-1.5 pt-0.5">
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedBizId(biz.id);
                       setBizNotice(null);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-800"
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3 h-3" />
                     Details
                   </button>
                   <button
                     type="button"
                     onClick={() => handleExtendTrial(biz, 7)}
-                    className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white"
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                    title="Extend trial by 7 days"
                   >
-                    +7d Trial / Extend
+                    +7d
                   </button>
                   <button
                     type="button"
                     onClick={() => handleToggleComplimentary(biz)}
-                    className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-800"
+                    className="rounded-lg border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800"
+                    title={biz.isComplimentary ? 'Revoke Complimentary' : 'Grant Complimentary'}
                   >
-                    {biz.isComplimentary ? 'Revoke Complimentary' : 'Grant Complimentary'}
+                    {biz.isComplimentary ? 'Revoke' : 'Comp'}
                   </button>
                   <button
                     type="button"
                     onClick={() => startEditBusiness(biz)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                    aria-label={`Edit ${biz.name}`}
+                    title="Edit"
+                    className="ml-auto rounded-lg border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100"
                   >
                     <Pencil className="w-3.5 h-3.5" />
-                    Edit
                   </button>
                   <button
                     type="button"
@@ -1647,10 +1691,11 @@ export const AdminPortal: React.FC = () => {
                       setResetScope('transactions');
                       setResetReason('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                    aria-label={`Reset Data for ${biz.name}`}
+                    title="Reset Data"
+                    className="rounded-lg border border-red-200 bg-red-50 p-1 text-red-700 hover:bg-red-100"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Reset Data
                   </button>
                 </div>
 
@@ -1782,6 +1827,7 @@ export const AdminPortal: React.FC = () => {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

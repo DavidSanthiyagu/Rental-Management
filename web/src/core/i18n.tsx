@@ -12,7 +12,7 @@ export type Strings = {
 };
 
 const en: Strings = {
-  appName: 'Rental Manager',
+  appName: 'Makizh - Vadakai',
   home: 'Home',
   giveRent: 'Give Rent',
   returnItem: 'Return',

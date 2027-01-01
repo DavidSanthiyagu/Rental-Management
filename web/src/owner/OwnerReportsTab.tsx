@@ -44,16 +44,14 @@ export const OwnerReportsTab: React.FC<Props> = ({
   const resolveBranchName = (branchId: string): string => {
     const found = branches.find((b) => b.id === branchId)?.name;
     if (found) return found;
-    if (branchId === 'br_main_001') return lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch';
-    return branchId;
+    return lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch';
   };
 
   const resolveStaffName = (staffId: string): string => {
     const found = userPermissions.find((u) => u.userId === staffId)?.name;
     if (found) return found;
-    if (staffId === 'usr_staff_001') return lang === 'ta' ? 'பணியாளர்' : 'Shop Staff';
     if (staffId === 'usr_owner_001') return lang === 'ta' ? 'உரிமையாளர்' : 'Owner';
-    return staffId;
+    return lang === 'ta' ? 'பணியாளர்' : 'Shop Staff';
   };
 
   const [view] = useState<BreakdownView>('branch');
@@ -297,20 +295,20 @@ export const OwnerReportsTab: React.FC<Props> = ({
   }, [period, branchFilter, staffFilter, itemFilter, branches, products, rentals, returns, payments, userPermissions, lang]);
 
   return (
-    <div className="space-y-4">
-      {/* Zero-duplicate 6-card Owner KPI grid (Overview only) */}
+    <div className="space-y-2.5">
+      {/* Compact 2-column 6-card Owner KPI grid (Overview only) */}
       {section === 'overview' && (
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => setDetailKey('earned')}
-          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-emerald-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+          className="min-w-0 text-left rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm hover:border-emerald-400 active:scale-[0.98] transition-all cursor-pointer select-none"
         >
-          <div className="text-[11px] font-medium text-slate-500">{s.earned}</div>
-          <div className="mt-1 text-xl font-extrabold text-emerald-700">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">{s.earned}</div>
+          <div className="mt-0.5 text-lg font-extrabold text-emerald-700 leading-tight">
             ₹{report.netEarned.toFixed(0)}
           </div>
-          <div className="text-[10px] text-slate-500 truncate">
+          <div className="text-[10px] text-slate-500 truncate mt-0.5">
             {s.cash} ₹{report.cashIn.toFixed(0)} · {s.upi} ₹{report.upiIn.toFixed(0)}
           </div>
         </button>
@@ -318,13 +316,13 @@ export const OwnerReportsTab: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setDetailKey('pending')}
-          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-amber-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+          className="min-w-0 text-left rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm hover:border-amber-400 active:scale-[0.98] transition-all cursor-pointer select-none"
         >
-          <div className="text-[11px] font-medium text-slate-500">{s.pendingBalance}</div>
-          <div className="mt-1 text-xl font-extrabold text-amber-700">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">{s.pendingBalance}</div>
+          <div className="mt-0.5 text-lg font-extrabold text-amber-700 leading-tight">
             ₹{report.pendingBalance.toFixed(0)}
           </div>
-          <div className="text-[10px] text-red-600 font-semibold">
+          <div className="text-[10px] text-red-600 font-semibold truncate mt-0.5">
             {report.overdueCount} {s.overdue}
           </div>
         </button>
@@ -332,11 +330,11 @@ export const OwnerReportsTab: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setDetailKey('rented')}
-          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-slate-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+          className="min-w-0 text-left rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm hover:border-slate-400 active:scale-[0.98] transition-all cursor-pointer select-none"
         >
-          <div className="text-[11px] font-medium text-slate-500">{s.rented}</div>
-          <div className="mt-1 text-xl font-extrabold text-slate-900">{report.rentedCount}</div>
-          <div className="text-[10px] text-slate-500">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">{s.rented}</div>
+          <div className="mt-0.5 text-lg font-extrabold text-slate-900 leading-tight">{report.rentedCount}</div>
+          <div className="text-[10px] text-slate-500 truncate mt-0.5">
             {s.avgOrder}: ₹{report.avgOrder}
           </div>
         </button>
@@ -344,11 +342,11 @@ export const OwnerReportsTab: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setDetailKey('returned')}
-          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-blue-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+          className="min-w-0 text-left rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm hover:border-blue-400 active:scale-[0.98] transition-all cursor-pointer select-none"
         >
-          <div className="text-[11px] font-medium text-slate-500">{s.returned}</div>
-          <div className="mt-1 text-xl font-extrabold text-blue-700">{report.returnedCount}</div>
-          <div className="text-[10px] text-slate-500">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">{s.returned}</div>
+          <div className="mt-0.5 text-lg font-extrabold text-blue-700 leading-tight">{report.returnedCount}</div>
+          <div className="text-[10px] text-slate-500 truncate mt-0.5">
             {lang === 'ta' ? `நடப்பில்: ${report.activeCount}` : `Active out: ${report.activeCount}`}
           </div>
         </button>
@@ -356,27 +354,27 @@ export const OwnerReportsTab: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setDetailKey('pending')}
-          className="text-left rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm hover:border-indigo-400 active:scale-[0.98] transition-all cursor-pointer select-none"
+          className="min-w-0 text-left rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm hover:border-indigo-400 active:scale-[0.98] transition-all cursor-pointer select-none"
         >
-          <div className="text-[11px] font-medium text-slate-500">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">
             {lang === 'ta' ? 'திரும்ப வர வேண்டியவை' : 'Pending to Return'}
           </div>
-          <div className="mt-1 text-xl font-extrabold text-indigo-700">
+          <div className="mt-0.5 text-lg font-extrabold text-indigo-700 leading-tight">
             {report.pendingReturnOrders}
           </div>
-          <div className="text-[10px] text-slate-500">
+          <div className="text-[10px] text-slate-500 truncate mt-0.5">
             {report.pendingReturnUnits} {s.itemsSold}
           </div>
         </button>
 
-        <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-sm">
-          <div className="text-[11px] font-medium text-slate-500">
+        <div className="min-w-0 rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm">
+          <div className="text-[11px] font-medium text-slate-500 leading-tight truncate">
             {lang === 'ta' ? 'கையிருப்பு பயன்பாடு' : 'Stock In Use'}
           </div>
-          <div className="mt-1 text-xl font-extrabold text-teal-700">
+          <div className="mt-0.5 text-lg font-extrabold text-teal-700 leading-tight">
             {report.utilizationPct}%
           </div>
-          <div className="text-[10px] text-slate-500">
+          <div className="text-[10px] text-slate-500 truncate mt-0.5">
             {report.totalUsedUnits} / {report.totalAllocatedUnits} {s.itemsSold}
           </div>
         </div>
@@ -386,14 +384,14 @@ export const OwnerReportsTab: React.FC<Props> = ({
       {/* KPI Drill-down Details Modal */}
       {detailKey && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3"
           onClick={() => setDetailKey(null)}
         >
           <div
-            className="w-full max-w-lg max-h-[82vh] flex flex-col rounded-2xl bg-white shadow-xl overflow-hidden"
+            className="w-full max-w-[420px] max-h-[82vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between">
               <div className="font-bold text-sm">
                 {detailKey === 'rented' && `${s.rented} (${report.rentedCount})`}
                 {detailKey === 'returned' && `${s.returned} (${report.returnedCount})`}
@@ -410,7 +408,7 @@ export const OwnerReportsTab: React.FC<Props> = ({
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto space-y-3 text-xs">
+            <div className="p-3 overflow-y-auto space-y-2 text-xs">
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1 text-slate-700">
                 {detailKey === 'rented' && (
                   <>
@@ -1007,59 +1005,60 @@ export const OwnerReportsTab: React.FC<Props> = ({
 
       {/* Insights (Overview tab only) */}
       {section === 'overview' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-emerald-900 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4" /> {s.topItem}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0 rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-emerald-900 flex items-center gap-1 leading-tight">
+              <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{s.topItem}</span>
             </div>
-            <div className="text-base font-extrabold text-slate-900">
+            <div className="text-xs font-extrabold text-slate-900 leading-snug">
               {report.itemRows[0]
                 ? `${report.itemRows[0].name} (${report.itemRows[0].rentedQty} ${s.itemsSold})`
                 : '—'}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-blue-50 border border-blue-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-blue-900">{s.paymentSplit}</div>
-            <div className="text-base font-extrabold text-slate-900">
+          <div className="min-w-0 rounded-xl bg-blue-50 border border-blue-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-blue-900 truncate leading-tight">{s.paymentSplit}</div>
+            <div className="text-xs font-extrabold text-slate-900 leading-snug">
               {s.cash} {report.cashPct}% · {s.upi} {report.upiPct}%
             </div>
-            <div className="w-full h-2 rounded-full bg-blue-200 overflow-hidden flex">
+            <div className="w-full h-1.5 rounded-full bg-blue-200 overflow-hidden flex">
               <div className="bg-emerald-600 h-full" style={{ width: `${report.cashPct}%` }} />
               <div className="bg-blue-700 h-full" style={{ width: `${report.upiPct}%` }} />
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-slate-700">{s.topBranch}</div>
-            <div className="text-base font-extrabold text-slate-900">
+          <div className="min-w-0 rounded-xl bg-white border border-slate-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-slate-700 truncate leading-tight">{s.topBranch}</div>
+            <div className="text-xs font-extrabold text-slate-900 leading-snug">
               {report.branchRows[0]
                 ? `${report.branchRows[0].name} (₹${report.branchRows[0].earned.toFixed(0)})`
                 : '—'}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-slate-700">{s.topStaff}</div>
-            <div className="text-base font-extrabold text-slate-900">
+          <div className="min-w-0 rounded-xl bg-white border border-slate-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-slate-700 truncate leading-tight">{s.topStaff}</div>
+            <div className="text-xs font-extrabold text-slate-900 leading-snug">
               {report.staffRows[0]
                 ? `${report.staffRows[0].name} (₹${report.staffRows[0].earned.toFixed(0)})`
                 : '—'}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-amber-900">{s.overdueAlert}</div>
-            <div className="text-base font-extrabold text-amber-900">
+          <div className="min-w-0 rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-amber-900 truncate leading-tight">{s.overdueAlert}</div>
+            <div className="text-xs font-extrabold text-amber-900 leading-snug">
               {report.overdueCount} {s.overdue}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-1">
-            <div className="font-bold text-slate-700">
+          <div className="min-w-0 rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-[11px] space-y-1">
+            <div className="font-bold text-slate-700 truncate leading-tight">
               {s.damageAlert} / {s.utilizationAlert}
             </div>
-            <div className="text-sm font-extrabold text-slate-900">
+            <div className="text-xs font-extrabold text-slate-900 leading-snug">
               {s.damaged}: {report.damagePct}% ·{' '}
               {report.topUtilized ? `${report.topUtilized.name} (${report.topUtilized.pct}%)` : '—'}
             </div>

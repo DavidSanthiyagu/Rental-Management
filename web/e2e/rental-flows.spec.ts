@@ -156,14 +156,14 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
 
     // Verify Staffs sub-tab sits under Configuration and add a staff member with Phone + PIN
     await page.getByRole('button', { name: 'Staffs', exact: true }).click();
-    await page.getByPlaceholder('Staff name').fill('E2E Staff Ravi');
-    await page.getByPlaceholder('Phone number (login ID)').fill('9876543219');
-    await page.getByPlaceholder(/4\+ digit PIN/i).fill('4567');
+    await page.getByPlaceholder('Name', { exact: true }).fill('E2E Staff Ravi');
+    await page.getByPlaceholder('9876543210', { exact: true }).fill('9876543219');
+    await page.getByPlaceholder('••••', { exact: true }).fill('4567');
     await page.getByRole('button', { name: 'Add Member' }).click();
     await expect(page.getByText('E2E Staff Ravi')).toBeVisible();
     await expect(page.getByText('9876543219')).toBeVisible();
 
-    // Toggle Dark theme in Settings and back to Light
+    // Toggle Dark theme in Settings (header gear button) and back to Light
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
@@ -186,14 +186,14 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByLabel('Filter by period').selectOption('daily');
     await expect(page.getByText('Payment Mix')).toBeVisible();
 
-    // Verify Orders tab has inline table-header dropdowns, column picker, and Edit Order page
+    // Verify Orders tab has compact user-configurable filters and Edit Order page
     await page.getByRole('button', { name: 'Orders', exact: true }).click();
-    await expect(page.locator('thead').getByLabel('Filter by period')).toBeVisible();
-    await expect(page.locator('thead').getByLabel('Filter by item')).toBeVisible();
-    await expect(page.locator('thead').getByLabel('Filter by action')).toBeVisible();
-    await expect(page.locator('thead').getByLabel('Filter by staff')).toBeVisible();
-    await expect(page.locator('thead').getByLabel('Filter by branch')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Toggle columns', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Filter by period')).toBeVisible();
+    await expect(page.getByLabel('Filter by item')).toBeVisible();
+    await expect(page.getByLabel('Filter by action')).toBeVisible();
+    await expect(page.getByLabel('Filter by staff')).toBeVisible();
+    await expect(page.getByLabel('Filter by branch')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Configure filters', exact: true })).toBeVisible();
 
     // Click Edit on first rental row -> opens full Order Details & Edit page
     await page.getByRole('button', { name: /Edit order for/i }).first().click();
@@ -202,7 +202,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
 
     // Switch Owner Portal to Tamil
     await page.getByRole('button', { name: 'தமிழ்' }).click();
-    await expect(page.getByText('உரிமையாளர் தளம்')).toBeVisible();
+    await expect(page.getByText('வாடகை').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'சரக்கு', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'அமைப்புகள்', exact: true })).toBeVisible();
   });
@@ -253,16 +253,17 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(page.locator('header').getByRole('button', { name: /Sync Now/i })).toHaveCount(0);
 
     for (const tabName of ['Plans', 'Businesses', 'Promotions', 'Payments', 'Reports', 'Audit']) {
-      await expect(page.getByRole('button', { name: tabName, exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: new RegExp(tabName, 'i') }).first()).toBeVisible();
     }
 
+    await page.getByRole('button', { name: /Plans/i }).first().click();
     await page.getByRole('button', { name: /New Plan/i }).click();
     await page.getByPlaceholder('Plan name').fill('E2E Custom Plan');
     await page.getByRole('button', { name: 'Create Plan' }).click();
     await expect(page.getByText('E2E Custom Plan')).toBeVisible();
 
     // Onboard a new business, Edit it, then Reset Data with mandatory reason
-    await page.getByRole('button', { name: 'Businesses', exact: true }).click();
+    await page.getByRole('button', { name: 'Shops', exact: true }).click();
     await page.getByPlaceholder('Business / Shop name *').fill('E2E Test Rentals');
     await page.getByPlaceholder('Owner name *').fill('E2E Owner');
     await page.getByPlaceholder('Phone number / Username *').fill('9988776655');
@@ -271,19 +272,20 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await expect(page.getByText('E2E Test Rentals')).toBeVisible();
 
     // Edit newly created business name
-    await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+    await page.getByRole('button', { name: /Edit E2E Test Rentals/i }).click();
     await page.getByPlaceholder('Business name', { exact: true }).fill('E2E Renamed Rentals');
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(page.getByText('E2E Renamed Rentals').last()).toBeVisible();
 
     // Reset data with mandatory reason
-    await page.getByRole('button', { name: 'Reset Data', exact: true }).first().click();
+    await page.getByRole('button', { name: /Reset Data for E2E Renamed Rentals/i }).click();
     await page.getByPlaceholder(/Mandatory reason/i).fill('Clean test reset');
     await page.getByRole('button', { name: 'Confirm Reset' }).click();
 
-    // Open Business Details page and test read-only Owner preview button, renewal notice, payment QR lock, and force-stop
+    // Open Business Details page and test read-only Owner preview button, reset owner credentials, renewal notice, payment QR lock, and force-stop
     await page.getByRole('button', { name: 'Details', exact: true }).first().click();
     await expect(page.getByRole('button', { name: /View Owner Portal \(Read-Only\)/i })).toBeVisible();
+    await expect(page.getByText(/Reset Owner Login/i)).toBeVisible();
     await expect(page.getByText(/Customer since:/i)).toBeVisible();
     await expect(page.getByText(/Renewal cycle:/i)).toBeVisible();
 

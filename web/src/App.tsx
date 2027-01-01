@@ -3,15 +3,22 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Boxes,
+  Building2,
   ClipboardList,
   Clock,
+  CreditCard,
   Globe,
+  History,
   Home,
+  Layers,
+  LayoutDashboard,
   LogOut,
+  Percent,
   RefreshCw,
+  Settings,
+  SlidersHorizontal,
   Wallet,
-  Wifi,
-  WifiOff,
 } from 'lucide-react';
 import { useAuth } from './core/authContext';
 import { useLanguage } from './core/i18n';
@@ -24,8 +31,9 @@ import { ReturnScreen } from './features/returns/ReturnScreen';
 import { PendingScreen } from './features/pending/PendingScreen';
 import { TodayMoneyScreen } from './features/today_money/TodayMoneyScreen';
 import { OrdersScreen } from './features/orders/OrdersScreen';
-import { OwnerPortal } from './owner/OwnerPortal';
-import { AdminPortal } from './admin/AdminPortal';
+import { OwnerPortal, type OwnerTab } from './owner/OwnerPortal';
+import { getOwnerStrings } from './owner/ownerI18n';
+import { AdminPortal, type AdminTab } from './admin/AdminPortal';
 
 export default function App() {
   const {
@@ -43,14 +51,11 @@ export default function App() {
   const hasSyncError =
     rentals.some((r) => r.syncStatus === 'conflict_pending_review') ||
     outbox.some((o) => o.status === 'failed' || o.status === 'conflict');
-  const syncButtonClass = hasSyncError
-    ? 'bg-red-600 hover:bg-red-700 text-white'
-    : queuedSyncCount > 0 || !isOnline || syncing
-    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-    : 'bg-emerald-500 hover:bg-emerald-600 text-white';
   const { user, isAuthRequired, logout } = useAuth();
   const { t, lang, toggleLang } = useLanguage();
   const [portal, setPortal] = useState<'staff' | 'owner' | 'admin'>('staff');
+  const [ownerTab, setOwnerTab] = useState<OwnerTab>('home');
+  const [adminTab, setAdminTab] = useState<AdminTab>('home');
   const [tab, setTab] = useState<StaffTab>('home');
   const [returnRentalId, setReturnRentalId] = useState<string | null>(null);
 
@@ -193,98 +198,84 @@ export default function App() {
     setTab('return');
   };
 
+  const ownerStrings = getOwnerStrings(lang);
+  const ownerNavItems: Array<{ id: OwnerTab; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: t.home, icon: <Home className="w-5 h-5" /> },
+    { id: 'overview', label: ownerStrings.tabs.overview, icon: <LayoutDashboard className="w-5 h-5" /> },
+    { id: 'stock', label: ownerStrings.tabs.stock, icon: <Boxes className="w-5 h-5" /> },
+    { id: 'stock_history', label: lang === 'ta' ? 'விற்பனைகள்' : 'Orders', icon: <History className="w-5 h-5" /> },
+    { id: 'configuration', label: ownerStrings.tabs.configuration, icon: <SlidersHorizontal className="w-5 h-5" /> },
+  ];
+
+  const adminNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
+    { id: 'home', label: 'Home', icon: <Home className="w-5 h-5" /> },
+    { id: 'plans', label: 'Plans', icon: <Layers className="w-5 h-5" /> },
+    { id: 'businesses', label: 'Shops', icon: <Building2 className="w-5 h-5" /> },
+    { id: 'promotions', label: 'Promos', icon: <Percent className="w-5 h-5" /> },
+    { id: 'payments', label: 'Pay', icon: <CreditCard className="w-5 h-5" /> },
+    { id: 'audit', label: 'Audit', icon: <History className="w-5 h-5" /> },
+  ];
+
   const isOwner = portal === 'owner';
   const isAdmin = portal === 'admin';
-  const isWide = isOwner || isAdmin;
 
   return (
-    <div
-      className={`mx-auto min-h-dvh bg-slate-50 flex flex-col shadow-sm transition-all ${
-        isWide ? 'max-w-4xl' : 'max-w-md'
-      }`}
-    >
+    <div className="mx-auto min-h-dvh bg-slate-50 flex flex-col shadow-sm transition-all max-w-md">
       {/* Header */}
-      <header
-        className={`sticky top-0 z-20 px-3 sm:px-4 pt-[calc(0.65rem+env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-2 ${
-          isAdmin
-            ? 'bg-indigo-800 text-white shadow-sm'
-            : isOwner
-            ? 'bg-slate-900 text-white shadow-sm'
-            : 'bg-white text-slate-900 border-b border-slate-200'
-        }`}
-      >
+      <header className="sticky top-0 z-20 px-2.5 sm:px-3 pt-[calc(0.6rem+env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-1.5 bg-white text-slate-900 border-b border-slate-200">
         <button
           type="button"
-          onClick={() => (isWide ? undefined : setTab('home'))}
-          className="text-left min-w-0"
+          onClick={() => {
+            if (isAdmin) setAdminTab('home');
+            else if (isOwner) setOwnerTab('home');
+            else setTab('home');
+          }}
+          className="flex items-center gap-1.5 text-left min-w-0 shrink-0"
         >
-          <div className="text-base font-extrabold leading-tight truncate">
-            {isAdmin
-              ? 'Platform Admin'
-              : isOwner
-              ? user?.businessName || (lang === 'ta' ? 'உரிமையாளர் தளம்' : 'Owner Portal')
-              : user?.businessName || t.appName}
+          <div className="w-7 h-7 shrink-0 rounded-lg bg-gradient-to-br from-emerald-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20">
+            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 10.5L12 3l9 7.5" />
+              <path d="M6 10v9a1 1 0 001 1h10a1 1 0 001-1v-9" />
+              <path d="M9.5 14.5l2.5 3.5 2.5-3.5" />
+            </svg>
           </div>
-          <div
-            className={`flex items-center gap-1.5 text-[11px] mt-0.5 ${
-              isWide ? 'text-white/80' : 'text-slate-500'
-            }`}
-          >
-            {isWide ? (
-              isOnline ? (
-                <Wifi className="w-3 h-3 shrink-0" />
-              ) : (
-                <WifiOff className="w-3 h-3 shrink-0" />
-              )
-            ) : (
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold leading-tight whitespace-nowrap">
+              {isAdmin ? 'Admin' : lang === 'ta' ? 'வாடகை' : 'Vadakai'}
+            </div>
+            <div className="flex items-center gap-1 text-[9px] mt-0.5 text-slate-500">
               <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                   isOnline ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-            )}
-            <span className="truncate">
-              {user ? `${user.name} · ` : ''}
-              {isOnline ? t.online : t.offline}
-            </span>
-            {!isAdmin && queuedSyncCount > 0 && (
-              <span className="shrink-0">• {t.syncQueued(queuedSyncCount)}</span>
-            )}
+              <span className="truncate max-w-[78px]">
+                {isOnline ? t.online : t.offline}
+              </span>
+            </div>
           </div>
         </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={toggleLang}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
-              isWide
-                ? 'bg-white/20 text-white active:bg-white/30'
-                : 'bg-slate-50 border border-slate-200 text-slate-700 active:bg-slate-100'
-            }`}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold transition-colors bg-slate-50 border border-slate-200 text-slate-700 active:bg-slate-100"
             title="Switch language"
           >
-            <Globe className="w-3.5 h-3.5 opacity-75" />
+            <Globe className="w-3 h-3 opacity-75" />
             <span>{lang === 'ta' ? 'EN' : 'தமிழ்'}</span>
           </button>
 
           {allowedPortals.length > 1 && (
-            <div
-              className={`inline-flex rounded-xl p-0.5 text-[11px] font-bold ${
-                isWide ? 'bg-black/20' : 'bg-slate-100 border border-slate-200'
-              }`}
-            >
+            <div className="inline-flex rounded-full p-0.5 text-[10px] font-bold bg-slate-100 border border-slate-200">
               {allowedPortals.includes('staff') && (
                 <button
                   type="button"
                   onClick={() => setPortal('staff')}
-                  className={`rounded-lg px-2 py-1 ${
+                  className={`rounded-full px-2 py-0.5 ${
                     portal === 'staff'
-                      ? isWide
-                        ? 'bg-white text-emerald-800'
-                        : 'bg-white text-slate-900 shadow-sm'
-                      : isWide
-                      ? 'text-white/80'
+                      ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-500'
                   }`}
                 >
@@ -295,11 +286,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPortal('owner')}
-                  className={`rounded-lg px-2 py-1 ${
+                  className={`rounded-full px-2 py-0.5 ${
                     isOwner
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : isWide
-                      ? 'text-white/80'
+                      ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-500'
                   }`}
                 >
@@ -310,8 +299,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPortal('admin')}
-                  className={`rounded-lg px-2 py-1 ${
-                    isAdmin ? 'bg-white text-indigo-800 shadow-sm' : 'text-white/80'
+                  className={`rounded-full px-2 py-0.5 ${
+                    isAdmin ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500'
                   }`}
                 >
                   Admin
@@ -327,26 +316,36 @@ export default function App() {
               onClick={() => void syncNow()}
               aria-label={queuedSyncCount > 0 ? `Sync Now (${queuedSyncCount})` : t.syncNow}
               className={`relative inline-flex items-center justify-center rounded-full shadow-sm transition-colors disabled:opacity-70 ${
-                isWide
-                  ? `gap-1 px-2.5 py-1.5 text-xs font-bold ${syncButtonClass}`
-                  : hasSyncError
-                  ? 'w-9 h-9 bg-red-50 border border-red-200 text-red-600'
+                hasSyncError
+                  ? 'w-8 h-8 bg-red-50 border border-red-200 text-red-600'
                   : queuedSyncCount > 0 || !isOnline || syncing
-                  ? 'w-9 h-9 bg-amber-50 border border-amber-300 text-amber-600'
-                  : 'w-9 h-9 bg-white border border-slate-200 text-emerald-600'
+                  ? 'w-8 h-8 bg-amber-50 border border-amber-300 text-amber-600'
+                  : 'w-8 h-8 bg-white border border-slate-200 text-emerald-600'
               }`}
               title={hasSyncError ? 'Sync issue' : queuedSyncCount > 0 || !isOnline ? 'Pending sync' : 'Synced'}
             >
-              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-              {isWide ? (
-                <span>{queuedSyncCount > 0 ? queuedSyncCount : t.syncNow}</span>
-              ) : (
-                queuedSyncCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[9px] font-extrabold text-slate-950 flex items-center justify-center">
-                    {queuedSyncCount}
-                  </span>
-                )
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              {queuedSyncCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-amber-500 text-[9px] font-extrabold text-slate-950 flex items-center justify-center">
+                  {queuedSyncCount}
+                </span>
               )}
+            </button>
+          )}
+
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => setOwnerTab(ownerTab === 'settings' ? 'home' : 'settings')}
+              title={ownerStrings.tabs.settings}
+              aria-label={ownerStrings.tabs.settings}
+              className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors ${
+                ownerTab === 'settings'
+                  ? 'bg-indigo-600 border-indigo-600 text-white'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              <Settings className="w-3.5 h-3.5" />
             </button>
           )}
 
@@ -354,11 +353,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className={`inline-flex items-center justify-center rounded-full transition-colors ${
-                isWide
-                  ? 'w-9 h-9 bg-white/15 text-white hover:bg-white/25 active:bg-white/30'
-                  : 'w-9 h-9 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
+              className="inline-flex items-center justify-center rounded-full transition-colors w-8 h-8 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
               title={lang === 'ta' ? 'வெளியேறு' : 'Sign out'}
               aria-label="Sign out"
             >
@@ -406,15 +401,11 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main
-        className={`flex-1 overflow-y-auto ${
-          isWide ? 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
-        }`}
-      >
+      <main className="flex-1 overflow-y-auto pb-[calc(5.25rem+env(safe-area-inset-bottom))]">
         {isAdmin ? (
-          <AdminPortal />
+          <AdminPortal activeTab={adminTab} onChangeTab={setAdminTab} />
         ) : isOwner ? (
-          <OwnerPortal />
+          <OwnerPortal activeTab={ownerTab} onChangeTab={setOwnerTab} />
         ) : (
           <>
             {tab === 'home' && <HomeScreen onNavigate={setTab} />}
@@ -435,8 +426,52 @@ export default function App() {
         )}
       </main>
 
+      {/* Admin Bottom Navigation */}
+      {isAdmin && (
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-6 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
+          {adminNavItems.map((item) => {
+            const active = adminTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setAdminTab(item.id)}
+                className={`flex flex-col items-center justify-center rounded-xl py-1.5 min-h-[48px] px-0.5 text-[10px] font-bold transition-colors active:scale-95 ${
+                  active ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
+                }`}
+              >
+                {item.icon}
+                <span className="mt-0.5 truncate max-w-full">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {/* Owner Bottom Navigation */}
+      {isOwner && (
+        <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
+          {ownerNavItems.map((item) => {
+            const active = ownerTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setOwnerTab(item.id)}
+                className={`flex flex-col items-center justify-center rounded-xl py-1.5 min-h-[48px] px-0.5 text-[10px] font-bold transition-colors active:scale-95 ${
+                  active ? 'text-emerald-700 bg-emerald-50' : 'text-slate-500'
+                }`}
+              >
+                {item.icon}
+                <span className="mt-0.5 truncate max-w-full">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       {/* Staff Bottom Navigation */}
-      {!isWide && (
+      {!isOwner && !isAdmin && (
         <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-6 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-lg">
           {navItems.map((item) => {
             const active = tab === item.id;

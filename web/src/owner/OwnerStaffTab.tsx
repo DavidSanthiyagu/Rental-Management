@@ -93,11 +93,7 @@ export const OwnerStaffTab: React.FC = () => {
     }
     const branchName =
       branches.find((b) => b.id === perm.branchId)?.name ??
-      (perm.branchId === 'br_main_001'
-        ? lang === 'ta'
-          ? 'முதன்மை கிளை'
-          : 'Main Branch'
-        : perm.branchId);
+      (lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch');
     await upsertStaffAccount(apiBaseUrl, apiToken, {
       userId: perm.userId,
       name: perm.name,
@@ -222,99 +218,94 @@ export const OwnerStaffTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3">
-        <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-700" />
-          {s.title}
+    <div className="space-y-2.5">
+      <div className="rounded-2xl bg-white border border-slate-200 p-3 shadow-sm space-y-2">
+        <h3 className="font-bold text-xs uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+          {s.title} ({userPermissions.length})
         </h3>
-        <p className="text-xs text-slate-500">{s.desc}</p>
 
-        <div className="space-y-2.5">
+        <div className="space-y-1.5">
           {userPermissions.map((perm) => {
             const brName =
               branches.find((b) => b.id === perm.branchId)?.name ??
-              (perm.branchId === 'br_main_001'
-                ? lang === 'ta'
-                  ? 'முதன்மை கிளை'
-                  : 'Main Branch'
-                : perm.branchId);
+              (lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch');
             return (
               <div
                 key={perm.userId}
-                className="rounded-xl border border-slate-200 p-3 space-y-2"
+                className="rounded-xl border border-slate-200 p-2 space-y-1.5"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                      <span>{perm.name}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{perm.name}</span>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600">
+                        {perm.role}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                      <span>{brName}</span>
                       {perm.phone && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                          <Phone className="w-3 h-3" />
-                          {perm.phone}
-                        </span>
+                        <>
+                          <span>·</span>
+                          <Phone className="w-2.5 h-2.5 inline shrink-0 text-emerald-600" />
+                          <span className="truncate">{perm.phone}</span>
+                        </>
                       )}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {s.role}: <strong className="uppercase">{perm.role}</strong> · {s.branch}:{' '}
-                      <strong>{brName}</strong>
-                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                      {s.maxAdj}: ₹{perm.maxCorrectionAmount}
-                    </span>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => startEdit(perm)}
-                      className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                      className="rounded-lg border border-slate-300 bg-white p-1 text-slate-700 hover:bg-slate-100"
                       title={s.editMemberTitle}
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-3 h-3" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(perm.userId)}
-                      className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                      className="rounded-lg border border-red-200 bg-red-50 p-1 text-red-700 hover:bg-red-100"
                       title="Delete staff"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 text-xs">
+                <div className="grid grid-cols-3 gap-1 text-[10px]">
                   <button
                     type="button"
                     onClick={() => void toggle(perm, 'canGiveRent')}
-                    className={`rounded-lg px-2.5 py-1 font-bold border ${
+                    className={`rounded-md py-1 px-1 font-bold border truncate ${
                       perm.canGiveRent
                         ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                         : 'bg-slate-50 border-slate-200 text-slate-400'
                     }`}
                   >
-                    {s.giveRent}: {perm.canGiveRent ? 'ON' : 'OFF'}
+                    {lang === 'ta' ? 'வாடகை' : 'Rent'} {perm.canGiveRent ? '✓' : '✕'}
                   </button>
                   <button
                     type="button"
                     onClick={() => void toggle(perm, 'canReturn')}
-                    className={`rounded-lg px-2.5 py-1 font-bold border ${
+                    className={`rounded-md py-1 px-1 font-bold border truncate ${
                       perm.canReturn
                         ? 'bg-blue-50 border-blue-300 text-blue-800'
                         : 'bg-slate-50 border-slate-200 text-slate-400'
                     }`}
                   >
-                    {s.returnItem}: {perm.canReturn ? 'ON' : 'OFF'}
+                    {lang === 'ta' ? 'திரும்ப' : 'Return'} {perm.canReturn ? '✓' : '✕'}
                   </button>
                   <button
                     type="button"
                     onClick={() => void toggle(perm, 'canCorrectOrder')}
-                    className={`rounded-lg px-2.5 py-1 font-bold border ${
+                    className={`rounded-md py-1 px-1 font-bold border truncate ${
                       perm.canCorrectOrder
                         ? 'bg-amber-50 border-amber-300 text-amber-800'
                         : 'bg-slate-50 border-slate-200 text-slate-400'
                     }`}
                   >
-                    {s.correctOrder}: {perm.canCorrectOrder ? 'ON' : 'OFF'}
+                    {lang === 'ta' ? 'திருத்தம்' : 'Edit'} {perm.canCorrectOrder ? '✓' : '✕'}
                   </button>
                 </div>
               </div>
@@ -325,10 +316,10 @@ export const OwnerStaffTab: React.FC = () => {
 
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
+        className="rounded-2xl bg-white border border-slate-200 p-3 shadow-sm space-y-2.5"
       >
         <div className="flex items-center justify-between">
-          <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+          <h4 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
             <UserPlus className="w-4 h-4 text-emerald-700" />
             {editingUserId ? s.editMemberTitle : s.addMemberTitle}
           </h4>
@@ -345,7 +336,7 @@ export const OwnerStaffTab: React.FC = () => {
 
         {notice && (
           <div
-            className={`rounded-xl px-3 py-2 text-xs font-medium border ${
+            className={`rounded-xl px-2.5 py-1.5 text-xs font-medium border ${
               notice.kind === 'ok'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : notice.kind === 'err'
@@ -357,49 +348,49 @@ export const OwnerStaffTab: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <label className="text-xs text-slate-600 space-y-1">
-            <span className="font-semibold">{s.staffNamePlaceholder} *</span>
+        <div className="grid grid-cols-2 gap-2 items-end">
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="font-semibold truncate">{s.staffNamePlaceholder} *</span>
             <input
               type="text"
               value={name}
               {...makeTamilInputHandlers(lang === 'ta', name, setName)}
-              placeholder={s.staffNamePlaceholder}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              placeholder={lang === 'ta' ? 'பெயர்' : 'Name'}
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span className="font-semibold">
-              {lang === 'ta' ? 'போன் எண் / பயனர்பெயர் *' : 'Phone / Username *'}
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="font-semibold truncate">
+              {lang === 'ta' ? 'போன் / பயனர்பெயர் *' : 'Phone / Username *'}
             </span>
             <input
               type="text"
               autoComplete="off"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder={s.phonePlaceholder}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              placeholder="9876543210"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span className="font-semibold">
-              {lang === 'ta' ? 'PIN (4+ இலக்கங்கள்)' : 'PIN (4+ digits)'}
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="font-semibold truncate">
+              {lang === 'ta' ? 'PIN (4+ இலக்கம்)' : 'PIN (4+ digits)'}
             </span>
             <input
               type="password"
               inputMode="numeric"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              placeholder={editingUserId ? s.pinEditPlaceholder : s.pinPlaceholder}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              placeholder="••••"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span className="font-semibold">{s.branch}</span>
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="font-semibold truncate">{s.branch}</span>
             <select
               value={branchId}
               onChange={(e) => setBranchId(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
             >
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -408,25 +399,25 @@ export const OwnerStaffTab: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span className="font-semibold">{s.role}</span>
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="font-semibold truncate">{s.role}</span>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as UserPermission['role'])}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900"
             >
               <option value="staff">staff</option>
               <option value="owner">owner</option>
             </select>
           </label>
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {editingUserId ? s.saveMemberBtn : s.addMemberBtn}
+          </button>
         </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          {editingUserId ? s.saveMemberBtn : s.addMemberBtn}
-        </button>
       </form>
     </div>
   );

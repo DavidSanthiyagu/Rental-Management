@@ -186,7 +186,7 @@ export const OwnerStockTab: React.FC = () => {
                           {rental ? rental.customerName : '—'}
                         </td>
                         <td className="border-r border-slate-200 px-3 py-2 text-slate-600 whitespace-nowrap">
-                          {branch ? branch.name : m.branchId}
+                          {branch ? branch.name : lang === 'ta' ? 'முதன்மை கிளை' : 'Main Branch'}
                         </td>
                         <td
                           className={`px-3 py-2 text-right font-extrabold whitespace-nowrap ${
