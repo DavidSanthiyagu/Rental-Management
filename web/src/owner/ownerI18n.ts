@@ -85,7 +85,7 @@ export const ownerStrings = {
       syncNow: 'Sync Now',
       dataExportTitle: 'Data Export & Backup',
       dataExportDesc:
-        'Works completely offline and remains open even if your subscription expires (SUB-16).',
+        'Works offline and stays available even if your plan expires.',
       backupJson: 'Backup JSON',
       exportCsv: 'Export CSV',
       conflictsTitle: 'Sync Conflict Exceptions',
@@ -274,7 +274,7 @@ export const ownerStrings = {
       syncNow: 'இப்போது ஒத்திசை',
       dataExportTitle: 'தரவு ஏற்றுமதி & காப்பு',
       dataExportDesc:
-        'முழுமையாக ஆஃப்லைனில் இயங்கும்; திட்டக் காலம் முடிந்தாலும் எப்போதும் பயன்படுத்தலாம் (SUB-16).',
+        'ஆஃப்லைனிலும் திட்டக் காலம் முடிந்தாலும் பயன்படுத்தலாம்.',
       backupJson: 'JSON காப்பு',
       exportCsv: 'CSV ஏற்றுமதி',
       conflictsTitle: 'ஒத்திசைவு முரண்பாடுகள்',

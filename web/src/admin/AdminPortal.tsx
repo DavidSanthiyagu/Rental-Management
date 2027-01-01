@@ -19,6 +19,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
+  checkUsernameAvailability,
   createAdminBusiness,
   fetchAdminBusinessOverview,
   getApiBaseUrl,
@@ -89,6 +90,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
   const [newBizName, setNewBizName] = useState('');
   const [newOwnerName, setNewOwnerName] = useState('');
   const [newOwnerPhone, setNewOwnerPhone] = useState('');
+  const [ownerPhoneStatus, setOwnerPhoneStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [newBizPlanId, setNewBizPlanId] = useState(INITIAL_PLANS[0].id);
   const [newBizTrialDays, setNewBizTrialDays] = useState('30');
@@ -135,7 +137,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
     if (!canSyncCloud || !apiBaseUrl || !apiToken) {
       setBizNotice({
         kind: 'warn',
-        text: 'Showing demo data (no cloud admin session token). Sign out and sign in with your real Platform Admin account to load live businesses from Neon DB.',
+        text: 'Showing sample data. Sign in as Platform Admin to manage live businesses.',
       });
       return;
     }
@@ -146,7 +148,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
         setBizNotice(null);
       } else {
         setBusinesses([]);
-        setBizNotice({ kind: 'warn', text: 'No businesses found in Neon DB yet.' });
+        setBizNotice({ kind: 'warn', text: 'No businesses added yet.' });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'UNKNOWN_ERROR';
@@ -155,7 +157,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
         text:
           msg === 'API_ERROR_401'
             ? 'Session expired (401). Please sign out and sign in again as Platform Admin.'
-            : `Could not load live businesses from backend (${msg}). Showing cached demo list.`,
+            : 'Could not load businesses right now. Showing saved list.',
       });
     }
   };
@@ -164,6 +166,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
     void loadBusinesses();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSyncCloud, apiBaseUrl, apiToken]);
+
+  // Live debounced owner username/phone availability check during onboarding
+  useEffect(() => {
+    const val = newOwnerPhone.trim();
+    if (val.length < 2 || !canSyncCloud || !apiBaseUrl) {
+      setOwnerPhoneStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setOwnerPhoneStatus('checking');
+    const timer = window.setTimeout(() => {
+      void checkUsernameAvailability(apiBaseUrl, val)
+        .then((available) => {
+          if (!cancelled) setOwnerPhoneStatus(available ? 'available' : 'taken');
+        })
+        .catch(() => {
+          if (!cancelled) setOwnerPhoneStatus('idle');
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [newOwnerPhone, canSyncCloud, apiBaseUrl]);
 
   const handleOnboardBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,7 +258,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
         });
         setBizNotice({
           kind: 'warn',
-          text: 'Added locally (log in with real Platform Admin credentials to save in Neon DB).',
+          text: 'Saved locally only.',
         });
       }
 
@@ -244,7 +270,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
     } catch {
       setBizNotice({
         kind: 'err',
-        text: 'Failed to create business in cloud DB. Check backend connection and admin login.',
+        text: 'Could not create business. Please check your connection and try again.',
       });
     } finally {
       setBizSaving(false);
@@ -458,7 +484,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
       } else {
         setBizNotice({
           kind: 'warn',
-          text: `Reset recorded locally (${resetScope}) — log in as real Platform Admin to reset Neon DB.`,
+          text: 'Reset saved locally only.',
         });
       }
 
@@ -712,7 +738,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
               )}
               {editingPlanId
                 ? 'Edit Configurable Plan'
-                : 'Create Configurable Plan (SUB-01 – SUB-03)'}
+                : 'Create Plan'}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <label className="text-xs text-slate-600 space-y-1">
@@ -937,7 +963,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
                     : x
                 )
               );
-              setBizNotice({ kind: 'warn', text: 'Notification saved locally (demo mode).' });
+              setBizNotice({ kind: 'warn', text: 'Notification saved locally.' });
             }
             logAudit({
               entityType: 'business_control',
@@ -1015,7 +1041,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
                     : x
                 )
               );
-              setBizNotice({ kind: 'warn', text: 'Payment QR lock saved locally (demo mode).' });
+              setBizNotice({ kind: 'warn', text: 'Payment QR lock saved locally.' });
             }
             logAudit({
               entityType: 'business_control',
@@ -1116,7 +1142,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
               }
               setBizNotice({
                 kind: 'warn',
-                text: 'Updated locally (log in as real Platform Admin to update Neon DB).',
+                text: 'Updated locally only.',
               });
             }
 
@@ -1565,14 +1591,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
                 placeholder="Owner name *"
                 className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-              <input
-                type="text"
-                autoComplete="off"
-                value={newOwnerPhone}
-                onChange={(e) => setNewOwnerPhone(e.target.value)}
-                placeholder="Phone number / Username *"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <div className="space-y-0.5">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={newOwnerPhone}
+                  onChange={(e) => setNewOwnerPhone(e.target.value)}
+                  placeholder="Phone number / Username *"
+                  className={`w-full rounded-lg border px-3 py-2 text-sm ${
+                    ownerPhoneStatus === 'taken'
+                      ? 'border-red-500'
+                      : ownerPhoneStatus === 'available'
+                      ? 'border-emerald-500'
+                      : 'border-slate-300'
+                  }`}
+                />
+                {ownerPhoneStatus === 'checking' && (
+                  <div className="text-[10px] text-slate-400">Checking availability...</div>
+                )}
+                {ownerPhoneStatus === 'available' && (
+                  <div className="text-[10px] font-semibold text-emerald-600">✓ Available</div>
+                )}
+                {ownerPhoneStatus === 'taken' && (
+                  <div className="text-[10px] font-semibold text-red-600">
+                    ✕ Already taken — choose another username
+                  </div>
+                )}
+              </div>
               <input
                 type="password"
                 inputMode="numeric"
@@ -1603,7 +1648,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ activeTab, onChangeTab
             </div>
             <button
               type="submit"
-              disabled={bizSaving}
+              disabled={bizSaving || ownerPhoneStatus === 'taken'}
               className="rounded-xl bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-50"
             >
               {bizSaving ? 'Onboarding...' : 'Create Business'}

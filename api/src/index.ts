@@ -149,6 +149,18 @@ app.post('/auth/reset-owner-pin', async (c) => {
   return c.json({ ok: true });
 });
 
+app.get('/auth/check-username', async (c) => {
+  const phone = (c.req.query('phone') ?? '').trim();
+  const excludeUserId = (c.req.query('excludeUserId') ?? '').trim();
+  if (phone.length < 2) return c.json({ available: true });
+
+  const sql = getSql(c.env);
+  const rows = excludeUserId
+    ? await sql(`SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`, [phone, excludeUserId])
+    : await sql(`SELECT id FROM users WHERE phone = $1 LIMIT 1`, [phone]);
+  return c.json({ available: rows.length === 0 });
+});
+
 // ---------------------------------------------------------------------------
 // Owner Routes (Branches, Products, Staff)
 // ---------------------------------------------------------------------------
@@ -406,28 +418,66 @@ app.post('/owner/staff', async (c) => {
   if (!parsed.success) return c.json({ error: 'INVALID_STAFF_PAYLOAD' }, 400);
 
   const d = parsed.data;
-  const userId = d.userId ?? `usr_${crypto.randomUUID().slice(0, 8)}`;
+  const cleanPhone = d.phone.trim();
   const sql = getSql(c.env);
 
-  await sql(
-    `INSERT INTO branches (id, business_id, name, status) VALUES ($1, $2, $3, 'active') ON CONFLICT (id) DO NOTHING`,
-    [d.branchId, session.businessId, d.branchName ?? d.branchId]
+  // Ensure staff belongs to a branch owned by THIS business (never attach to another tenant's br_main_001).
+  let resolvedBranchId = d.branchId;
+  const ownedBranch = await sql(
+    `SELECT id FROM branches WHERE id = $1 AND business_id = $2 LIMIT 1`,
+    [d.branchId, session.businessId]
   );
+  if (ownedBranch.length === 0) {
+    const firstBranch = await sql(
+      `SELECT id FROM branches WHERE business_id = $1 ORDER BY created_at ASC LIMIT 1`,
+      [session.businessId]
+    );
+    if (firstBranch.length > 0) {
+      resolvedBranchId = String(firstBranch[0].id);
+    } else {
+      await sql(
+        `INSERT INTO branches (id, business_id, name, status) VALUES ($1, $2, $3, 'active') ON CONFLICT (id) DO NOTHING`,
+        [d.branchId, session.businessId, d.branchName ?? 'Main Branch']
+      );
+    }
+  }
 
-  const existing = await sql(`SELECT id, pin_hash FROM users WHERE id = $1 AND business_id = $2`, [userId, session.businessId]);
+  let userId = d.userId ?? `usr_${crypto.randomUUID().slice(0, 8)}`;
+
+  // Check if phone/username is already used so we return a clean 409 or re-activate same-tenant user instead of 500.
+  const phoneRows = await sql(
+    `SELECT id, business_id, pin_hash FROM users WHERE phone = $1 LIMIT 1`,
+    [cleanPhone]
+  );
+  if (phoneRows.length > 0) {
+    const ownerBiz = phoneRows[0].business_id ? String(phoneRows[0].business_id) : null;
+    const phoneUserId = String(phoneRows[0].id);
+    if (ownerBiz !== session.businessId) {
+      return c.json({ error: 'USERNAME_TAKEN' }, 409);
+    }
+    if (d.userId && phoneUserId !== d.userId) {
+      return c.json({ error: 'USERNAME_TAKEN' }, 409);
+    }
+    userId = phoneUserId;
+  }
+
+  const existing = await sql(
+    `SELECT id, pin_hash FROM users WHERE id = $1 AND business_id = $2`,
+    [userId, session.businessId]
+  );
   if (existing.length === 0) {
     if (!d.pin) return c.json({ error: 'PIN_REQUIRED_FOR_NEW_STAFF' }, 400);
     await sql(
       `INSERT INTO users (id, business_id, role, name, phone, pin_hash, preferred_lang, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')`,
-      [userId, session.businessId, d.role, d.name.trim(), d.phone.trim(), hashPin(d.pin), d.preferredLang]
+      [userId, session.businessId, d.role, d.name.trim(), cleanPhone, hashPin(d.pin), d.preferredLang]
     );
   } else {
     const nextPin = d.pin ? hashPin(d.pin) : String(existing[0].pin_hash);
     await sql(
       `UPDATE users SET name = $2, phone = $3, role = $4, pin_hash = $5, preferred_lang = $6, status = 'active'
        WHERE id = $1 AND business_id = $7`,
-      [userId, d.name.trim(), d.phone.trim(), d.role, nextPin, d.preferredLang, session.businessId]
+      [userId, d.name.trim(), cleanPhone, d.role, nextPin, d.preferredLang, session.businessId]
     );
   }
 
@@ -435,16 +485,16 @@ app.post('/owner/staff', async (c) => {
   await sql(
     `INSERT INTO user_permissions (user_id, branch_id, can_give_rent, can_return, can_correct_order, max_correction_amount)
      VALUES ($1, $2, $3, $4, $5, $6)`,
-    [userId, d.branchId, d.canGiveRent, d.canReturn, d.canCorrectOrder, d.maxCorrectionAmount]
+    [userId, resolvedBranchId, d.canGiveRent, d.canReturn, d.canCorrectOrder, d.maxCorrectionAmount]
   );
 
   return c.json({
     staff: {
       userId,
       name: d.name.trim(),
-      phone: d.phone.trim(),
+      phone: cleanPhone,
       role: d.role,
-      branchId: d.branchId,
+      branchId: resolvedBranchId,
       canGiveRent: d.canGiveRent,
       canReturn: d.canReturn,
       canCorrectOrder: d.canCorrectOrder,

@@ -218,59 +218,6 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
               <span className="text-slate-600">{t.rentTotal}</span>
               <span className="font-extrabold text-slate-900">₹{totals.rent.toFixed(0)}</span>
             </div>
-            <div className="space-y-2 pt-0.5">
-              <label className="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
-                <span className="inline-flex items-center gap-2 font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={includeDeposit}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIncludeDeposit(checked);
-                      if (checked && !depositEdited) {
-                        setDepositOverride(String(Math.round(totals.deposit)));
-                      }
-                    }}
-                    className="w-4 h-4 accent-emerald-700"
-                  />
-                  {t.optionalDeposit}
-                </span>
-                {!includeDeposit && (
-                  <span className="font-bold text-slate-400">
-                    ₹0{totals.deposit > 0 ? ` (₹${totals.deposit.toFixed(0)})` : ''}
-                  </span>
-                )}
-              </label>
-
-              {includeDeposit && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    value={depositEdited ? depositOverride : String(Math.round(totals.deposit))}
-                    onChange={(e) => {
-                      setDepositEdited(true);
-                      setDepositOverride(e.target.value);
-                    }}
-                    aria-label={t.depositTotal}
-                    className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:border-emerald-600 focus:outline-none"
-                  />
-                  {depositEdited && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDepositEdited(false);
-                        setDepositOverride(String(Math.round(totals.deposit)));
-                      }}
-                      className="text-[11px] font-bold text-emerald-700 underline shrink-0"
-                    >
-                      {t.useAutoAmount}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
@@ -399,7 +346,7 @@ export const GiveRentScreen: React.FC<Props> = ({ onDone }) => {
                   {lang === 'ta' ? product.nameTa : product.nameEn}
                 </span>
                 <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap shrink-0">
-                  ₹{snap.unitRate} · <strong className="text-slate-700">{avail}</strong>
+                  ₹{snap.unitRate} · <strong className="text-slate-700">{Math.max(0, avail - qty)}</strong>
                 </span>
               </div>
 

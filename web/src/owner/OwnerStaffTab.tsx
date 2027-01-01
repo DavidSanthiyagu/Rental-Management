@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pencil, Phone, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import {
+  checkUsernameAvailability,
   deactivateStaffAccount,
   getApiBaseUrl,
   getApiToken,
@@ -27,11 +28,54 @@ export const OwnerStaffTab: React.FC = () => {
   const [branchId, setBranchId] = useState<string>(branches[0]?.id ?? DEMO_BRANCH_ID);
   const [maxAmt, setMaxAmt] = useState('0');
   const [saving, setSaving] = useState(false);
+  const [phoneStatus, setPhoneStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
   const [notice, setNotice] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   const apiBaseUrl = getApiBaseUrl();
   const apiToken = getApiToken();
   const canSyncCloud = Boolean(apiBaseUrl && apiToken);
+
+  // Keep selected branchId aligned with the shop's real loaded branches.
+  useEffect(() => {
+    if (branches.length > 0 && !branches.some((b) => b.id === branchId)) {
+      setBranchId(branches[0].id);
+    }
+  }, [branches, branchId]);
+
+  // Live debounced username/phone availability check
+  useEffect(() => {
+    const val = phone.trim();
+    if (val.length < 2) {
+      setPhoneStatus('idle');
+      return;
+    }
+    const localTaken = userPermissions.some(
+      (p) => p.phone?.trim().toLowerCase() === val.toLowerCase() && p.userId !== editingUserId
+    );
+    if (localTaken) {
+      setPhoneStatus('taken');
+      return;
+    }
+    if (!canSyncCloud || !apiBaseUrl) {
+      setPhoneStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setPhoneStatus('checking');
+    const timer = window.setTimeout(() => {
+      void checkUsernameAvailability(apiBaseUrl, val, editingUserId ?? undefined)
+        .then((available) => {
+          if (!cancelled) setPhoneStatus(available ? 'available' : 'taken');
+        })
+        .catch(() => {
+          if (!cancelled) setPhoneStatus('idle');
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [phone, editingUserId, userPermissions, canSyncCloud, apiBaseUrl]);
 
   // Pull real staff accounts from the backend when logged in with a cloud session token.
   useEffect(() => {
@@ -164,8 +208,17 @@ export const OwnerStaffTab: React.FC = () => {
         try {
           await syncStaffToCloud(nextPerm, cleanPin || undefined);
           setNotice({ kind: 'ok', text: s.savedCloudNotice });
-        } catch {
-          setNotice({ kind: 'warn', text: s.cloudErrorNotice });
+        } catch (err) {
+          const code = err instanceof Error ? err.message : '';
+          setNotice({
+            kind: 'err',
+            text:
+              code === 'USERNAME_TAKEN'
+                ? lang === 'ta'
+                  ? 'இந்த போன் எண் / பயனர்பெயர் ஏற்கனவே வேறொரு கணக்கில் உள்ளது. வேறு பெயரைப் பயன்படுத்தவும்.'
+                  : 'That phone / username is already used by another account. Please pick a unique username.'
+                : `${s.cloudErrorNotice}${code ? ` (${code})` : ''}`,
+          });
         }
       } else {
         setNotice({ kind: 'warn', text: s.savedLocalNotice });
@@ -369,8 +422,29 @@ export const OwnerStaffTab: React.FC = () => {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="9876543210"
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+              className={`w-full rounded-lg border px-2.5 py-1.5 text-xs text-slate-900 ${
+                phoneStatus === 'taken'
+                  ? 'border-red-500'
+                  : phoneStatus === 'available'
+                  ? 'border-emerald-500'
+                  : 'border-slate-300'
+              }`}
             />
+            {phoneStatus === 'checking' && (
+              <span className="text-[10px] text-slate-400">
+                {lang === 'ta' ? 'சரிபார்க்கிறது...' : 'Checking...'}
+              </span>
+            )}
+            {phoneStatus === 'available' && (
+              <span className="text-[10px] font-semibold text-emerald-600">
+                {lang === 'ta' ? '✓ பயன்படுத்தலாம்' : '✓ Available'}
+              </span>
+            )}
+            {phoneStatus === 'taken' && (
+              <span className="text-[10px] font-semibold text-red-600">
+                {lang === 'ta' ? '✕ ஏற்கனவே உள்ளது' : '✕ Already taken'}
+              </span>
+            )}
           </label>
           <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
             <span className="font-semibold truncate">
@@ -412,7 +486,7 @@ export const OwnerStaffTab: React.FC = () => {
           </label>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || phoneStatus === 'taken'}
             className="w-full rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {editingUserId ? s.saveMemberBtn : s.addMemberBtn}

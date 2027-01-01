@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Bell,
   Boxes,
   Building2,
   ClipboardList,
@@ -363,14 +364,24 @@ export default function App() {
         </div>
       </header>
 
-      {/* Admin Renewal Notification Banner */}
+      {/* Admin Notification Banner */}
       {isTenantUser && tenantControl?.notice?.message && (
-        <div className="bg-indigo-50 border-b border-indigo-200 px-4 py-2.5 text-xs text-indigo-900 flex items-center justify-between gap-3">
-          <div className="font-semibold">{tenantControl.notice.message}</div>
+        <div className="mx-3 mt-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-3 py-2.5 shadow-md shadow-indigo-600/25 flex items-center gap-2.5">
+          <div className="w-8 h-8 shrink-0 rounded-xl bg-white/20 flex items-center justify-center">
+            <Bell className="w-4 h-4 text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-100 leading-none">
+              {lang === 'ta' ? 'அறிவிப்பு' : 'Announcement'}
+            </div>
+            <div className="text-xs font-semibold leading-snug mt-0.5 break-words">
+              {tenantControl.notice.message}
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => void dismissTenantNotice()}
-            className="shrink-0 rounded-lg bg-indigo-700 px-2 py-1 text-[11px] font-bold text-white"
+            className="shrink-0 rounded-full bg-white px-3.5 py-1 text-[11px] font-extrabold text-indigo-700 shadow-sm active:scale-95 transition-transform"
           >
             {lang === 'ta' ? 'சரி' : 'OK'}
           </button>
