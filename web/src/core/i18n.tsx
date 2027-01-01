@@ -54,7 +54,7 @@ const en: Strings = {
   paidNow: 'Paid now',
   cash: 'Cash',
   upi: 'UPI',
-  nextSummary: 'Next: Summary',
+  nextSummary: 'Summary',
   summaryTitle: 'Rental Summary',
   backEdit: 'Back & Edit',
   optionalPayment: 'Advance payment',

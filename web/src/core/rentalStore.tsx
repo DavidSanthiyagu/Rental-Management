@@ -722,8 +722,8 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
             // Offline — keep locally cached branches & products.
           }
         }
-      } else if (!user && getApiBaseUrl()) {
-        // Logged out while backend auth is required: do NOT wipe IndexedDB (prevents losing unsynced local data).
+      } else if ((!user && getApiBaseUrl()) || user?.role === 'platform_admin') {
+        // Logged out or signed in as platform_admin (no tenant context): NEVER wipe cached shop data.
       } else {
         // Demo/offline mode (no API URL or DEMO_BUSINESS_ID): keep sample seed data working.
         if (storedBiz && storedBiz !== DEMO_BUSINESS_ID) {
@@ -1673,9 +1673,23 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
             });
 
             if (pullRes.tenantControl) {
+              const incoming = pullRes.tenantControl;
+              let notice = incoming.notice;
+              if (notice?.message) {
+                const dismissKey = `${activeStaffId}::${notice.sentAt || notice.message}`;
+                try {
+                  const raw = localStorage.getItem('rental_pwa_dismissed_notices');
+                  const dismissed = raw ? (JSON.parse(raw) as string[]) : [];
+                  if (dismissed.includes(dismissKey)) {
+                    notice = null;
+                  }
+                } catch {
+                  // Ignore storage errors
+                }
+              }
               await db.syncMetadata.put({
                 key: 'tenant_control',
-                value: JSON.stringify(pullRes.tenantControl),
+                value: JSON.stringify({ ...incoming, notice }),
               });
             }
 
@@ -1822,10 +1836,25 @@ export const RentalStoreProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const dismissTenantNotice = useCallback(async () => {
     if (!tenantControl) return;
+    if (tenantControl.notice?.message) {
+      const dismissKey = `${activeStaffId}::${tenantControl.notice.sentAt || tenantControl.notice.message}`;
+      try {
+        const raw = localStorage.getItem('rental_pwa_dismissed_notices');
+        const list = raw ? (JSON.parse(raw) as string[]) : [];
+        if (!list.includes(dismissKey)) {
+          localStorage.setItem(
+            'rental_pwa_dismissed_notices',
+            JSON.stringify([...list.slice(-50), dismissKey])
+          );
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
     const next = { ...tenantControl, notice: null };
     setTenantControl(next);
     await db.syncMetadata.put({ key: 'tenant_control', value: JSON.stringify(next) });
-  }, [tenantControl]);
+  }, [tenantControl, activeStaffId]);
 
   const value: RentalStoreValue = {
     ready,

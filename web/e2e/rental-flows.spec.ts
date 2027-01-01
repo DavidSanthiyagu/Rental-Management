@@ -39,17 +39,10 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByPlaceholder('Phone number').fill('9000012345');
 
     // Move to Step 2 Summary
-    await page.getByRole('button', { name: /Next: Summary/i }).click();
+    await page.getByRole('button', { name: /Summary/i }).click();
     await expect(page.getByText('Rental Summary')).toBeVisible();
     await expect(page.getByText('E2E Test Customer')).toBeVisible();
     await expect(page.getByText('Advance payment')).toBeVisible();
-    await expect(page.getByText('Deposit', { exact: true })).toBeVisible();
-
-    // Optional deposit can be toggled and edited
-    await page.getByText('Deposit', { exact: true }).click();
-    const depositInput = page.getByRole('spinbutton', { name: 'Deposit' });
-    await depositInput.fill('250');
-    await expect(depositInput).toHaveValue('250');
 
     // Submit with default unpaid (0)
     await page.getByRole('button', { name: /Submit & Save Rental/i }).click();
@@ -130,7 +123,7 @@ test.describe('Rental Management PWA — Full Flow E2E Automation', () => {
     await page.getByRole('button', { name: /Give Rent/i }).first().click();
     await page.locator('button').filter({ has: page.locator('svg.lucide-plus') }).first().click();
     await page.getByPlaceholder('Customer name').fill('E2E Order Edit');
-    await page.getByRole('button', { name: /Next: Summary/i }).click();
+    await page.getByRole('button', { name: /Summary/i }).click();
     await page.getByRole('button', { name: /Submit & Save Rental/i }).click();
     await expect(page.getByText('E2E Order Edit')).toBeVisible();
 

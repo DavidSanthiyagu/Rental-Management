@@ -104,4 +104,19 @@ export async function authRoutes(app: FastifyInstance) {
     );
     return { ok: true };
   });
+
+  app.get('/auth/check-username', async (request) => {
+    const query = request.query as { phone?: string; excludeUserId?: string };
+    const phone = (query.phone ?? '').trim();
+    const excludeUserId = (query.excludeUserId ?? '').trim();
+    if (phone.length < 2) return { available: true };
+
+    const res = excludeUserId
+      ? await pool.query(`SELECT id FROM users WHERE phone = $1 AND id <> $2 LIMIT 1`, [
+          phone,
+          excludeUserId,
+        ])
+      : await pool.query(`SELECT id FROM users WHERE phone = $1 LIMIT 1`, [phone]);
+    return { available: (res.rowCount ?? 0) === 0 };
+  });
 }

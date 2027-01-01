@@ -172,6 +172,19 @@ export async function resetOwnerPin(
   return (await res.json()) as { ok: true };
 }
 
+export async function checkUsernameAvailability(
+  baseUrl: string,
+  phone: string,
+  excludeUserId?: string
+): Promise<boolean> {
+  const params = new URLSearchParams({ phone: phone.trim() });
+  if (excludeUserId) params.set('excludeUserId', excludeUserId);
+  const data = await fetchJson<{ available: boolean }>(
+    `${baseUrl}/auth/check-username?${params.toString()}`
+  );
+  return data.available;
+}
+
 export async function fetchPublicKeyJwk(baseUrl: string): Promise<JsonWebKey> {
   const data = await fetchJson<{ jwk: JsonWebKey }>(`${baseUrl}/entitlements/public-key`);
   return data.jwk;
@@ -237,7 +250,7 @@ export async function upsertStaffAccount(
   token: string,
   payload: StaffAccountPayload
 ): Promise<StaffAccountResponse> {
-  const data = await fetchJson<{ staff: StaffAccountResponse }>(`${baseUrl}/owner/staff`, {
+  const res = await fetch(`${baseUrl}/owner/staff`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -245,6 +258,12 @@ export async function upsertStaffAccount(
     },
     body: JSON.stringify(payload),
   });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error) throw new Error(body.error);
+    throw new Error(`API_ERROR_${res.status}`);
+  }
+  const data = (await res.json()) as { staff: StaffAccountResponse };
   return data.staff;
 }
 
