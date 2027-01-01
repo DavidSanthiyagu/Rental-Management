@@ -4,6 +4,8 @@ import {
   getApiToken,
   listStaffAccounts,
   loginWithPin,
+  resetAdminOwnerCredentials,
+  resetOwnerPin,
   setApiToken,
   upsertStaffAccount,
 } from './apiClient';
@@ -150,5 +152,71 @@ describe('apiClient', () => {
         headers: { Authorization: 'Bearer tok_owner' },
       }
     );
+  });
+
+  it('resetOwnerPin handles success and server error codes', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true }),
+    }) as unknown as typeof fetch;
+
+    const okRes = await resetOwnerPin('https://api.example.com', ' 1234 ', ' 5678 ');
+    expect(okRes.ok).toBe(true);
+    expect(globalThis.fetch).toHaveBeenCalledWith('https://api.example.com/auth/reset-owner-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '1234', newPin: '5678' }),
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: 'OWNER_ONLY_RESET' }),
+    }) as unknown as typeof fetch;
+
+    await expect(resetOwnerPin('https://api.example.com', 'ravi', '5678')).rejects.toThrow(
+      'OWNER_ONLY_RESET'
+    );
+  });
+
+  it('resetAdminOwnerCredentials posts updates and surfaces USERNAME_TAKEN', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ok: true,
+        businessId: 'biz_1',
+        ownerId: 'usr_owner_1',
+        ownerPhone: 'newowner',
+      }),
+    }) as unknown as typeof fetch;
+
+    const res = await resetAdminOwnerCredentials('https://api.example.com', 'tok_admin', 'biz_1', {
+      ownerPhone: 'newowner',
+      ownerPin: '9999',
+    });
+    expect(res.ownerPhone).toBe('newowner');
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'https://api.example.com/admin/businesses/biz_1/owner-credentials',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer tok_admin',
+        },
+        body: JSON.stringify({ ownerPhone: 'newowner', ownerPin: '9999' }),
+      }
+    );
+
+    globalThis.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: 'USERNAME_TAKEN' }),
+    }) as unknown as typeof fetch;
+
+    await expect(
+      resetAdminOwnerCredentials('https://api.example.com', 'tok_admin', 'biz_1', {
+        ownerPhone: 'taken',
+      })
+    ).rejects.toThrow('USERNAME_TAKEN');
   });
 });

@@ -193,4 +193,58 @@ describe('adminRoutes RBAC & validation guards', () => {
 
     await app.close();
   });
+
+  it('guards POST /admin/businesses/:id/owner-credentials and validates payload', async () => {
+    const app = Fastify();
+    await app.register(adminRoutes);
+
+    const unauth = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/owner-credentials',
+      payload: { ownerPin: '5678' },
+    });
+    assert.equal(unauth.statusCode, 401);
+
+    for (const role of ['owner', 'staff'] as const) {
+      const token = signSessionToken({
+        userId: `usr_${role}`,
+        businessId: 'biz_1',
+        role,
+      });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/admin/businesses/biz_1/owner-credentials',
+        headers: { Authorization: `Bearer ${token}` },
+        payload: { ownerPin: '5678' },
+      });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.json().error, 'PLATFORM_ADMIN_ONLY');
+    }
+
+    const adminToken = signSessionToken({
+      userId: 'usr_admin_1',
+      businessId: null,
+      role: 'platform_admin',
+    });
+
+    const emptyRes = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/owner-credentials',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: {},
+    });
+    assert.equal(emptyRes.statusCode, 400);
+    assert.equal(emptyRes.json().error, 'INVALID_CREDENTIALS_PAYLOAD');
+
+    const shortPinRes = await app.inject({
+      method: 'POST',
+      url: '/admin/businesses/biz_1/owner-credentials',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      payload: { ownerPin: '12' },
+    });
+    assert.equal(shortPinRes.statusCode, 400);
+    assert.equal(shortPinRes.json().error, 'INVALID_CREDENTIALS_PAYLOAD');
+
+    await app.close();
+  });
 });

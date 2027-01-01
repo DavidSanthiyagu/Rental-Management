@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PackagePlus, Pencil, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, PackagePlus, Pencil, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { useLanguage } from '../core/i18n';
 import { ProductIcon } from '../core/ProductIcon';
 import { useRentalStore } from '../core/rentalStore';
@@ -43,6 +43,7 @@ export const OwnerItemsTab: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [showPredefined, setShowPredefined] = useState(false);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [templateCategory, setTemplateCategory] = useState<string>('ALL');
   const [favTemplateIds, setFavTemplateIds] = useState<string[]>(() => loadFavoriteTemplates());
 
@@ -185,26 +186,117 @@ export const OwnerItemsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
+      {/* Catalog List (First) */}
+      <div className="rounded-2xl bg-white border border-slate-200 p-3 shadow-sm space-y-2">
+        <h3 className="font-bold text-xs uppercase tracking-wide text-slate-600">
+          {s.catalogItems} ({products.length})
+        </h3>
+        <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-0.5">
+          {[...products]
+            .sort((a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite)))
+            .map((p) => {
+              const archived = p.isActive === false;
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-xl border p-2 flex items-center justify-between gap-2 ${
+                    archived ? 'border-slate-200 bg-slate-50 opacity-70' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className="w-9 h-9 rounded-lg text-white flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: p.tileColor }}
+                    >
+                      <ProductIcon iconKey={p.iconKey} className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-[11px] text-slate-900 truncate">
+                        {p.nameTa}{' '}
+                        <span className="text-slate-400 font-normal text-[10px]">({p.nameEn})</span>
+                        {archived && (
+                          <span className="ml-1.5 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">
+                            {s.archived}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">
+                        ₹{p.globalOverride?.dailyRate ?? 0}/d · ₹{p.globalOverride?.hourlyRate ?? 0}/h · {s.quota} {p.preallocatedQty} ({s.used} {p.usedQty})
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {archived ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRestore(p)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{s.restore}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void toggleFavoriteProduct(p.id)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-100"
+                          title={p.isFavorite ? 'Remove favorite' : 'Pin to top'}
+                          aria-label={p.isFavorite ? 'Remove favorite' : 'Mark favorite'}
+                        >
+                          <Star
+                            className={`w-3.5 h-3.5 ${
+                              p.isFavorite ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
+                            }`}
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(p)}
+                          className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+                          title="Edit item"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(p)}
+                          className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
+                          title="Delete or archive item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      </div>
+
+      {/* Add / Edit Item Form (Second) */}
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
+        className="rounded-2xl bg-white border border-slate-200 p-3 shadow-sm space-y-2.5"
       >
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-            <PackagePlus className="w-4 h-4 text-emerald-700" />
+          <h3 className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+            <PackagePlus className="w-3.5 h-3.5 text-emerald-700" />
             {editingId ? s.editItem : s.addNewItem}
           </h3>
         </div>
 
         {!editingId && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 space-y-2.5">
-            <label className="flex items-center gap-2 text-xs font-bold text-emerald-900 cursor-pointer select-none">
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2 space-y-2">
+            <label className="flex items-center gap-2 text-[11px] font-bold text-emerald-900 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={showPredefined}
                 onChange={(e) => setShowPredefined(e.target.checked)}
-                className="w-4 h-4 accent-emerald-700"
+                className="w-3.5 h-3.5 accent-emerald-700"
               />
               <span>
                 {lang === 'ta'
@@ -253,7 +345,7 @@ export const OwnerItemsTab: React.FC = () => {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
                   {PREDEFINED_CATALOG_TEMPLATES.filter((t) => {
                     if (templateCategory === 'ALL') return true;
                     if (templateCategory === 'FAV') return favTemplateIds.includes(t.templateId);
@@ -270,7 +362,7 @@ export const OwnerItemsTab: React.FC = () => {
                       return (
                         <div
                           key={tpl.templateId}
-                          className={`rounded-xl border p-2 flex items-center gap-1.5 transition-all ${
+                          className={`rounded-xl border p-1.5 flex items-center gap-1 transition-all ${
                             selected
                               ? 'bg-white border-emerald-600 ring-2 ring-emerald-600'
                               : 'bg-white border-slate-200 hover:border-emerald-400'
@@ -279,13 +371,13 @@ export const OwnerItemsTab: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => applyTemplate(tpl.templateId)}
-                            className="flex items-center gap-2 min-w-0 flex-1 text-left active:scale-[0.98]"
+                            className="flex items-center gap-1.5 min-w-0 flex-1 text-left active:scale-[0.98]"
                           >
                             <div
-                              className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0"
+                              className="w-7 h-7 rounded-lg text-white flex items-center justify-center shrink-0"
                               style={{ backgroundColor: tpl.tileColor }}
                             >
-                              <ProductIcon iconKey={tpl.iconKey} className="w-4 h-4" />
+                              <ProductIcon iconKey={tpl.iconKey} className="w-3.5 h-3.5" />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="font-bold text-[11px] text-slate-900 truncate">
@@ -327,9 +419,9 @@ export const OwnerItemsTab: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.tamilName}</span>
+        <div className="grid grid-cols-2 gap-2 items-end">
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="truncate font-semibold">{s.tamilName}</span>
             <input
               type="text"
               value={nameTa}
@@ -344,137 +436,160 @@ export const OwnerItemsTab: React.FC = () => {
                   });
                 }
               }}
-              placeholder="e.g., plastic chair → பிளாஸ்டிக் சேர்"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="e.g., plastic chair"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.englishName}</span>
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="truncate font-semibold">{s.englishName}</span>
             <input
               type="text"
               value={nameEn}
               onChange={(e) => setNameEn(e.target.value)}
               placeholder="e.g., Plastic Chair"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.categoryTa}</span>
-            <input
-              type="text"
-              value={categoryTa}
-              {...makeTamilInputHandlers(true, categoryTa, setCategoryTa)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.unitTa}</span>
-            <input
-              type="text"
-              value={unitTa}
-              {...makeTamilInputHandlers(true, unitTa, setUnitTa)}
-              placeholder="எண் / செட்"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </label>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.mode}</span>
-            <select
-              value={defaultMode}
-              onChange={(e) => setDefaultMode(e.target.value as RentalMode)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
-            >
-              <option value="daily">daily</option>
-              <option value="hourly">hourly</option>
-            </select>
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.daily}</span>
+        <div className="grid grid-cols-3 gap-2 items-end">
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="truncate font-semibold">{s.daily}</span>
             <input
               type="number"
               min="0"
               value={dailyRate}
               onChange={(e) => setDailyRate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.hourly}</span>
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="truncate font-semibold">{s.hourly}</span>
             <input
               type="number"
               min="0"
               value={hourlyRate}
               onChange={(e) => setHourlyRate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.deposit}</span>
+          <label className="text-[11px] text-slate-600 flex flex-col gap-0.5">
+            <span className="truncate font-semibold">{s.deposit}</span>
             <input
               type="number"
               min="0"
               value={defaultDeposit}
               onChange={(e) => setDefaultDeposit(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.overdue}</span>
-            <input
-              type="number"
-              min="0"
-              value={overdueRatePerUnit}
-              onChange={(e) => setOverdueRatePerUnit(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
             />
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.initialQuota}</span>
-            <input
-              type="number"
-              min="0"
-              value={preallocatedQty}
-              onChange={(e) => setPreallocatedQty(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
-            />
-          </label>
-          <label className="text-xs text-slate-600 space-y-1">
-            <span>{s.icon}</span>
-            <select
-              value={iconKey}
-              onChange={(e) => setIconKey(e.target.value as RentalProduct['iconKey'])}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
-            >
-              {ICON_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="space-y-1">
-            <span className="text-xs text-slate-600 block">{s.tileColor}</span>
-            <div className="flex items-center gap-1.5 py-1">
-              {COLOR_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setTileColor(c)}
-                  className={`w-6 h-6 rounded-full border-2 ${
-                    tileColor === c ? 'border-slate-900 scale-110' : 'border-transparent'
-                  }`}
-                  style={{ backgroundColor: c }}
+        <button
+          type="button"
+          onClick={() => setShowMoreOptions((v) => !v)}
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800"
+        >
+          {showMoreOptions || editingId ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+          <span>{lang === 'ta' ? 'கூடுதல் விவரங்கள் (வகை, அலகு, நிறம்...)' : 'More options (Category, Unit, Quota, Icon)'}</span>
+        </button>
+
+        {(showMoreOptions || Boolean(editingId)) && (
+          <div className="space-y-2.5 rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <div className="grid grid-cols-2 gap-2 items-end">
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{s.categoryTa}</span>
+                <input
+                  type="text"
+                  value={categoryTa}
+                  {...makeTamilInputHandlers(true, categoryTa, setCategoryTa)}
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
                 />
-              ))}
+              </label>
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{s.unitTa}</span>
+                <input
+                  type="text"
+                  value={unitTa}
+                  {...makeTamilInputHandlers(true, unitTa, setUnitTa)}
+                  placeholder="எண் / செட்"
+                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 items-end">
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{s.mode}</span>
+                <select
+                  value={defaultMode}
+                  onChange={(e) => setDefaultMode(e.target.value as RentalMode)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                >
+                  <option value="daily">daily</option>
+                  <option value="hourly">hourly</option>
+                </select>
+              </label>
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{s.overdue}</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={overdueRatePerUnit}
+                  onChange={(e) => setOverdueRatePerUnit(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </label>
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{lang === 'ta' ? 'ஒதுக்கீடு' : 'Quota'}</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={preallocatedQty}
+                  onChange={(e) => setPreallocatedQty(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 items-end">
+              <label className="text-xs text-slate-600 flex flex-col gap-1">
+                <span className="truncate">{s.icon}</span>
+                <select
+                  value={iconKey}
+                  onChange={(e) => setIconKey(e.target.value as RentalProduct['iconKey'])}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                >
+                  {ICON_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-slate-600 truncate">{s.tileColor}</span>
+                <div className="flex flex-wrap items-center gap-1.5 py-1.5">
+                  {COLOR_OPTIONS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setTileColor(c)}
+                      className={`w-5 h-5 shrink-0 rounded-full border-2 ${
+                        tileColor === c ? 'border-white ring-1 ring-slate-900 scale-110' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {error && <div className="text-xs font-semibold text-red-600">{error}</div>}
         {notice && <div className="text-xs font-semibold text-emerald-700">{notice}</div>}
@@ -482,7 +597,7 @@ export const OwnerItemsTab: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="submit"
-            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
           >
             {editingId ? s.saveChanges : s.addBtn}
           </button>
@@ -497,98 +612,6 @@ export const OwnerItemsTab: React.FC = () => {
           )}
         </div>
       </form>
-
-      {/* Catalog List */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm space-y-2.5">
-        <h3 className="font-bold text-sm text-slate-900">
-          {s.catalogItems} ({products.length})
-        </h3>
-        <div className="space-y-2">
-          {[...products]
-            .sort((a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite)))
-            .map((p) => {
-              const archived = p.isActive === false;
-              return (
-              <div
-                key={p.id}
-                className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
-                  archived ? 'border-slate-200 bg-slate-50 opacity-70' : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className="w-10 h-10 rounded-xl text-white flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: p.tileColor }}
-                  >
-                    <ProductIcon iconKey={p.iconKey} className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm text-slate-900 truncate">
-                      {p.nameTa}{' '}
-                      <span className="text-slate-400 font-normal">({p.nameEn})</span>
-                      {archived && (
-                        <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                          {s.archived}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {p.categoryTa} · ₹{p.globalOverride?.dailyRate ?? 0}/day · ₹
-                      {p.globalOverride?.hourlyRate ?? 0}/hr · {s.quota} {p.preallocatedQty} ({s.used}{' '}
-                      {p.usedQty})
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {archived ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleRestore(p)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>{s.restore}</span>
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void toggleFavoriteProduct(p.id)}
-                        className="rounded-lg border border-slate-200 bg-white p-1.5 hover:bg-slate-100"
-                        title={p.isFavorite ? 'Remove favorite' : 'Pin to top'}
-                        aria-label={p.isFavorite ? 'Remove favorite' : 'Mark favorite'}
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 ${
-                            p.isFavorite ? 'fill-amber-400 text-amber-500' : 'text-slate-300'
-                          }`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(p)}
-                        className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
-                        title="Edit item"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(p)}
-                        className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100"
-                        title="Delete or archive item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 };

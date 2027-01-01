@@ -140,9 +140,12 @@ export const LoginScreen: React.FC = () => {
       <div className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 shadow-lg overflow-hidden">
         <div className="bg-emerald-700 text-white px-6 py-5 flex items-center justify-between">
           <div>
-            <h1 className="text-xl font-extrabold">
-              {isTa ? 'வாடகை மேலாண்மை' : 'Rental Manager'}
+            <h1 className="text-xl font-extrabold leading-tight">
+              மகிழ் - வாடகை
             </h1>
+            <div className="text-sm font-semibold text-emerald-100 leading-tight mt-0.5">
+              Makizh - Vadakai
+            </div>
             <p className="text-xs text-emerald-100 mt-0.5">
               {mode === 'reset'
                 ? isTa

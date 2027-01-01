@@ -121,3 +121,22 @@ html.dark .bg-amber-50 {
 html.dark .bg-red-50 {
   background-color: rgba(127, 29, 29, 0.35) !important;
 }
+
+/* Sleek dark scrollbars */
+html.dark {
+  color-scheme: dark;
+}
+html.dark ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+html.dark ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}

@@ -26,8 +26,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'வாடகை மேலாண்மை (Rental Management)',
-        short_name: 'வாடகை',
+        name: 'Makizh - Vadakai',
+        short_name: 'Makizh',
         description: 'Tamil-first, offline-first rental management PWA',
         lang: 'ta',
         start_url: '/',
